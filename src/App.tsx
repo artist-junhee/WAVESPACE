@@ -61,7 +61,9 @@ import {
 import { getOrCreateGoogleTileSession } from '@/src/maps/adapters/googleSessionAdapter';
 import { resolveApiKey } from '@/src/maps/services/apiKeyService';
 import { LANGUAGES, getTranslations } from '@/src/i18n';
+import { resolveStationDisplay } from '@/src/i18n/multilingualNames';
 import {
+  DEFAULT_THEME,
   STORAGE_KEYS,
   buildBackupPayload,
   hydratePersistedState,
@@ -659,7 +661,8 @@ export default function App() {
 
   const handleStationAsTx = useCallback(
     (st: StationRecord) => {
-      handleSetP2(st.location, st.name);
+      const disp = resolveStationDisplay(st, settings.lang);
+      handleSetP2(st.location, disp.primaryName);
       setSelectedStation(st);
       if (p1 && mapRef.current) {
         const bounds = L.latLngBounds([p1.lat, p1.lng], [st.location.lat, st.location.lng]);
@@ -669,16 +672,17 @@ export default function App() {
       }
       if (isMobile) setMobileSheetTab(null);
     },
-    [focusCoords, handleSetP2, isMobile, p1]
+    [focusCoords, handleSetP2, isMobile, p1, settings.lang]
   );
 
   const handleStationAsRx = useCallback(
     (st: StationRecord) => {
-      handleSetP1(st.location, st.name);
+      const disp = resolveStationDisplay(st, settings.lang);
+      handleSetP1(st.location, disp.primaryName);
       focusCoords(st.location, 12);
       if (isMobile) setMobileSheetTab(null);
     },
-    [focusCoords, handleSetP1, isMobile]
+    [focusCoords, handleSetP1, isMobile, settings.lang]
   );
 
   const handleSavePersonalStation = useCallback(
@@ -886,6 +890,7 @@ export default function App() {
           onCopyText={copyToClipboard}
           catalog={catalog}
           onFocusCoords={focusCoords}
+          lang={settings.lang}
           t={t}
         />
       );
@@ -909,6 +914,7 @@ export default function App() {
           onDeletePersonalStation={handleDeletePersonalStation}
           referencePoint={p1 || userLocation}
           distanceUnit={settings.distanceUnit}
+          lang={settings.lang}
           t={t}
         />
       );
@@ -941,10 +947,14 @@ export default function App() {
     { id: 'log', label: t.tab_dx_log, icon: BookOpen, badge: dxLogs.length || undefined },
   ];
 
+  const hasCustomFont =
+    Boolean(settings.theme.fontFamily) &&
+    settings.theme.fontFamily !== DEFAULT_THEME.fontFamily;
+
   return (
     <div
       className="flex h-screen w-screen bg-[#09090b] text-zinc-200 overflow-hidden relative select-none"
-      style={{ fontFamily: settings.theme.fontFamily }}
+      style={hasCustomFont ? { fontFamily: settings.theme.fontFamily } : undefined}
     >
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
@@ -1097,6 +1107,7 @@ export default function App() {
           onSelectStation={handleSelectStationOnMap}
           onTileHealthChange={setTileHealth}
           onOverlayError={handleOverlayError}
+          lang={settings.lang}
           t={t}
           isMobile={isMobile}
         />
@@ -1225,6 +1236,7 @@ export default function App() {
           showGibsDate={needsGibsDate}
           gibsDate={settings.gibsDate || 'default'}
           onGibsDateChange={(d) => updateSettings({ gibsDate: d })}
+          t={t}
           isMobile={isMobile}
         />
 
@@ -1360,6 +1372,7 @@ export default function App() {
               onCopyCoords={(c) => copyToClipboard(formatCoords(c.lat, c.lng, 6))}
               referencePoint={p1 || userLocation}
               distanceUnit={settings.distanceUnit}
+              lang={settings.lang}
               t={t}
               isMobile={isMobile}
             />

@@ -18,6 +18,7 @@ export default defineConfig(() => {
             leaflet: ['leaflet', 'react-leaflet'],
             motion: ['motion'],
             icons: ['lucide-react'],
+            'i18n-data': ['./src/i18n.ts', './src/i18n/multilingualNames.ts'],
             'map-registry': [
               './src/maps/registry/mapRegistry.ts',
               './src/maps/registry/mapCategories.ts',

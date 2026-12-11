@@ -27,6 +27,7 @@ import {
   latLngToMaidenhead,
 } from '@/src/lib/utils';
 import { getDatasetColor } from '@/src/services/stationCatalog';
+import { resolveStationDisplay } from '@/src/i18n/multilingualNames';
 import type { TranslationDict } from '@/src/i18n';
 
 export interface RenderableOverlay {
@@ -58,6 +59,7 @@ interface WaveMapProps {
   onSelectStation: (station: StationRecord) => void;
   onTileHealthChange: (status: 'ok' | 'error' | 'auth_required' | 'loading' | 'unsupported') => void;
   onOverlayError?: (providerId: string, hasError: boolean) => void;
+  lang: string;
   t: TranslationDict;
   isMobile: boolean;
 }
@@ -165,6 +167,7 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
     onSelectStation,
     onTileHealthChange,
     onOverlayError,
+    lang,
     t,
     isMobile,
   }) => {
@@ -356,6 +359,7 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
               const isSelected = st.id === selectedStationId;
               const isFav = favoritesSet.has(st.id);
               const fillColor = getDatasetColor(st.dataset);
+              const disp = resolveStationDisplay(st, lang);
               return (
                 <CircleMarker
                   key={st.id}
@@ -381,10 +385,10 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
                           className="inline-block w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: fillColor }}
                         />
-                        <span className="font-bold text-white">{st.name}</span>
+                        <span className="font-bold text-white">{disp.primaryName}</span>
                       </div>
-                      {st.originalName && st.originalName !== st.name && (
-                        <div className="text-[10px] text-zinc-300">{st.originalName}</div>
+                      {disp.secondaryName && (
+                        <div className="text-[10px] text-zinc-300">{disp.secondaryName}</div>
                       )}
                       <div className="text-[10px] text-zinc-400 font-mono">
                         {st.bandType}

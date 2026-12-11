@@ -17,6 +17,10 @@ import type {
 } from '@/src/types';
 import type { TranslationDict } from '@/src/i18n';
 import {
+  getLocalizedRegionName,
+  resolveStationDisplay,
+} from '@/src/i18n/multilingualNames';
+import {
   calculateDistance,
   cn,
   formatDistanceValue,
@@ -34,6 +38,7 @@ interface StationsPanelProps {
   onDeletePersonalStation: (rawId: string) => void;
   referencePoint: Coordinates | null;
   distanceUnit: DistanceUnit;
+  lang: string;
   t: TranslationDict;
 }
 
@@ -49,6 +54,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
   onDeletePersonalStation,
   referencePoint,
   distanceUnit,
+  lang,
   t,
 }) => {
   const [activeTab, setActiveTab] = useState<DatasetTab>('kr');
@@ -128,6 +134,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
   const renderStationCard = (st: StationRecord) => {
     const isFav = favoritesSet.has(st.id);
     const dsColor = getDatasetColor(st.dataset);
+    const disp = resolveStationDisplay(st, lang);
     const dist = referencePoint
       ? calculateDistance(referencePoint.lat, referencePoint.lng, st.location.lat, st.location.lng)
       : null;
@@ -145,10 +152,10 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: dsColor }}
               />
-              <p className="text-xs font-bold text-white truncate">{st.name}</p>
+              <p className="text-xs font-bold text-white truncate">{disp.primaryName}</p>
             </div>
-            {st.originalName && st.originalName !== st.name && (
-              <p className="text-[10px] text-zinc-400 truncate mt-0.5">{st.originalName}</p>
+            {disp.secondaryName && (
+              <p className="text-[10px] text-zinc-400 truncate mt-0.5">{disp.secondaryName}</p>
             )}
             <div className="flex flex-wrap items-center gap-1.5 mt-1">
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/6 text-zinc-300">
@@ -414,8 +421,9 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                   className="w-full px-3 py-2 bg-purple-500/[0.08] hover:bg-purple-500/[0.14] border border-purple-500/20 rounded-xl flex items-center justify-between cursor-pointer"
                 >
                   <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                    <Zap className="w-3 h-3" />
-                    {sub} <span className="text-[10px] font-mono opacity-70">({list.length})</span>
+                    <Zap className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{getLocalizedRegionName(sub, lang)}</span>{' '}
+                    <span className="text-[10px] font-mono opacity-70">({list.length})</span>
                   </span>
                   <Plus
                     className={cn(
@@ -452,7 +460,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                   className="w-full px-3 py-2 bg-white/[0.04] hover:bg-white/[0.07] border border-white/6 rounded-xl flex items-center justify-between cursor-pointer"
                 >
                   <span className="text-xs font-bold text-zinc-200">
-                    {reg}{' '}
+                    {getLocalizedRegionName(reg, lang)}{' '}
                     <span className="text-[10px] font-mono text-zinc-500">({list.length})</span>
                   </span>
                   <Plus
@@ -490,7 +498,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                   className="w-full px-3 py-2 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14] border border-emerald-500/20 rounded-xl flex items-center justify-between cursor-pointer"
                 >
                   <span className="text-xs font-bold text-emerald-300 text-left">
-                    {reg}{' '}
+                    {getLocalizedRegionName(reg, lang)}{' '}
                     <span className="text-[10px] font-mono opacity-75">({list.length})</span>
                   </span>
                   <Plus

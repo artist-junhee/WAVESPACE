@@ -2,8 +2,8 @@
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-sans: "Pretendard Variable", Pretendard, "Noto Sans", "Noto Sans KR", "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Microsoft YaHei", "Microsoft JhengHei", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Noto Sans", monospace;
 }
 
 :root {
@@ -19,7 +19,39 @@ body,
   padding: 0;
   background-color: #09090b;
   font-family: var(--font-sans);
+  overflow-wrap: break-word;
+}
+
+/* Locale-specific CJK & Cyrillic glyph priority and natural line wrapping */
+html:lang(ko) {
+  font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans", "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", sans-serif;
   word-break: keep-all;
+}
+
+html:lang(ja) {
+  font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans", "Pretendard Variable", sans-serif;
+  word-break: normal;
+  line-break: strict;
+}
+
+html:lang(zh-Hans) {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans", sans-serif;
+  word-break: normal;
+}
+
+html:lang(zh-Hant) {
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Source Han Sans TC", "Noto Sans", sans-serif;
+  word-break: normal;
+}
+
+html:lang(ru) {
+  font-family: "Noto Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, "Pretendard Variable", sans-serif;
+  word-break: normal;
+}
+
+html:lang(en) {
+  font-family: "Pretendard Variable", "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", sans-serif;
+  word-break: normal;
 }
 
 /* Leaflet container & professional dark cartography overrides */

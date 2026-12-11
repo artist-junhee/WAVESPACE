@@ -7,6 +7,7 @@ import { KR_TRANSMITTERS } from '@/src/radio/krRadioData';
 import { JP_TRANSMITTERS } from '@/src/radio/jpRadioData';
 import { LEGACY_TRANSMITTER_BY_ID } from '@/src/radio/radioRegistry';
 import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
+import { getMultilingualSearchTokens } from '@/src/i18n/multilingualNames';
 import type { Coordinates, RadioStation, StationDataset, StationRecord } from '@/src/types';
 import { calculateDistance, isValidCoordinates } from '@/src/lib/utils';
 
@@ -67,11 +68,12 @@ function extractConnectedStations(freqs: RadioFrequency[]): string[] | undefined
 }
 
 /**
- * Search-only alias normalization so users typing standard spellings (e.g. "후쿠오카")
- * still match preserved legacy records (e.g. "후국오카") without modifying source DBs.
+ * Search-only Unicode NFC & legacy alias normalization so users typing either
+ * standard spellings or historical typos (e.g. "후국오카", "후국쓰") still match.
  */
 function normalizeSearchText(text: string): string {
   return text
+    .normalize('NFC')
     .toLowerCase()
     .replace(/후국오카/g, '후쿠오카')
     .replace(/후국쓰/g, '후쿠쓰')
@@ -214,7 +216,7 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       countryCode: 'JP',
       originalName: linked?.originalName,
       englishName: linked?.englishName,
-      localizedName: s.name.replace(/후국오카/g, '후쿠오카').replace(/후국쓰/g, '후쿠쓰'),
+      localizedName: s.name,
       region: s.region,
       subRegion: linked?.subRegion,
       bandType: freqs && freqs.length > 0 ? summarizeBandType(freqs, 'JP TX SITE') : 'JP TX SITE',
@@ -449,6 +451,7 @@ export function filterStations(
           st.transmitterLocality || '',
           st.description || '',
           st.callsigns?.join(' ') || '',
+          getMultilingualSearchTokens(st),
           freqTokens,
         ].join(' ')
       );

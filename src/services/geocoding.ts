@@ -1,4 +1,5 @@
 import type { Coordinates, StationRecord } from '@/src/types';
+import { getMultilingualSearchTokens } from '@/src/i18n/multilingualNames';
 import { parseCoordinateString } from '@/src/lib/utils';
 
 export interface SearchLocationResult {
@@ -46,9 +47,14 @@ export async function resolveLocationQuery(
     };
   }
 
-  // 2. Check exact station name match locally first
-  const lower = query.toLowerCase().replace(/후쿠오카/g, '후국오카');
-  const exactStation = catalog.find((s) => s.name.toLowerCase() === lower);
+  // 2. Check exact station name / multilingual alias match locally first
+  const lower = query.normalize('NFC').toLowerCase().replace(/후국오카/g, '후쿠오카').replace(/후국쓰/g, '후쿠쓰');
+  const exactStation = catalog.find(
+    (s) =>
+      s.name.toLowerCase() === lower ||
+      s.originalName?.toLowerCase() === lower ||
+      s.englishName?.toLowerCase() === lower
+  );
   if (exactStation) {
     return {
       ok: true,
@@ -93,11 +99,12 @@ export async function resolveLocationQuery(
 
     const data = (await resp.json()) as Array<{ lat: string; lon: string; display_name?: string }>;
     if (!Array.isArray(data) || data.length === 0) {
-      // Fallback: check partial local station match before reporting not_found
+      // Fallback: check partial local station match (including multilingual tokens) before reporting not_found
       const partialStation = catalog.find(
         (s) =>
           s.name.toLowerCase().includes(lower) ||
-          (s.address && s.address.toLowerCase().includes(lower))
+          (s.address && s.address.toLowerCase().includes(lower)) ||
+          getMultilingualSearchTokens(s).toLowerCase().includes(lower)
       );
       if (partialStation) {
         return {
@@ -132,7 +139,11 @@ export async function resolveLocationQuery(
       return { ok: false, error: { code: 'timeout', message: 'Search request timed out' } };
     }
     // Offline fallback to partial local station match
-    const partialStation = catalog.find((s) => s.name.toLowerCase().includes(lower));
+    const partialStation = catalog.find(
+      (s) =>
+        s.name.toLowerCase().includes(lower) ||
+        getMultilingualSearchTokens(s).toLowerCase().includes(lower)
+    );
     if (partialStation) {
       return {
         ok: true,

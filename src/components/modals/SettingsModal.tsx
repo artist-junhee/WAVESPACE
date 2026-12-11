@@ -242,7 +242,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => setShowAllApiKeys((v) => !v)}
                 className="text-[11px] text-sky-400 hover:text-sky-300 font-semibold cursor-pointer"
               >
-                {showAllApiKeys ? 'Collapse' : `Show All (${API_KEY_DESCRIPTORS.length})`}
+                {showAllApiKeys
+                  ? t.map_collapse
+                  : `${t.map_show_all_keys} (${API_KEY_DESCRIPTORS.length})`}
               </button>
             </div>
 
@@ -262,14 +264,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center gap-1.5">
                         {localVal.trim() ? (
                           <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono">
-                            Local Override
+                            {t.map_local_override}
                           </span>
                         ) : envActive ? (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" /> ENV Configured
+                            <CheckCircle2 className="w-3 h-3" /> {t.map_env_configured}
                           </span>
                         ) : (
-                          <span className="text-zinc-500 font-mono">Not Set</span>
+                          <span className="text-zinc-500 font-mono">{t.map_not_set}</span>
                         )}
                       </div>
                     </div>
@@ -333,7 +335,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => setNewMap({ ...newMap, isOverlay: e.target.checked })}
                     className="accent-orange-500"
                   />
-                  Overlay Layer
+                  {t.map_overlay_layer_label}
                 </label>
               </div>
               <input
@@ -364,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="py-2 bg-white/6 hover:bg-white/12 border border-white/10 text-zinc-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isTesting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Test URL
+                  {t.map_test_url}
                 </button>
                 <button
                   onClick={handleAddMap}

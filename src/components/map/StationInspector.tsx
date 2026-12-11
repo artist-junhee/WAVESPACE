@@ -17,6 +17,7 @@ import {
 import type { Coordinates, DistanceUnit, StationRecord } from '@/src/types';
 import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import type { TranslationDict } from '@/src/i18n';
+import { resolveStationDisplay } from '@/src/i18n/multilingualNames';
 import {
   bearingToCompass,
   calculateBearing,
@@ -42,6 +43,7 @@ interface StationInspectorProps {
   onCopyCoords: (coords: Coordinates) => void;
   referencePoint: Coordinates | null;
   distanceUnit: DistanceUnit;
+  lang: string;
   t: TranslationDict;
   isMobile: boolean;
 }
@@ -59,12 +61,14 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   onCopyCoords,
   referencePoint,
   distanceUnit,
+  lang,
   t,
   isMobile,
 }) => {
   const [freqBandTab, setFreqBandTab] = useState<'ALL' | 'FM' | 'AM'>('ALL');
   const datasetColor = getDatasetColor(station.dataset);
   const qth = latLngToMaidenhead(station.location.lat, station.location.lng);
+  const disp = resolveStationDisplay(station, lang);
 
   const liveDistanceKm = referencePoint
     ? calculateDistance(
@@ -167,16 +171,16 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           )}
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-white leading-snug break-words">
-              {station.name}
+              {disp.primaryName}
             </h3>
-            {hasDistinctOriginal && (
+            {disp.secondaryName && (
               <p className="text-[11px] text-zinc-300 font-medium leading-snug mt-0.5 break-words">
-                {station.originalName}
+                {disp.secondaryName}
               </p>
             )}
-            {hasDistinctEnglish && (
+            {disp.englishName && (
               <p className="text-[10px] text-zinc-500 font-mono leading-snug break-words">
-                {station.englishName}
+                {disp.englishName}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
@@ -191,8 +195,8 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                   {allFreqs.length} {t.tx_channels}
                 </span>
               )}
-              <span className="text-[10px] text-zinc-400">{station.country}</span>
-              <span className="text-[10px] text-zinc-500">· {station.region}</span>
+              <span className="text-[10px] text-zinc-400">{disp.localizedCountry}</span>
+              <span className="text-[10px] text-zinc-500">· {disp.localizedRegion}</span>
             </div>
           </div>
         </div>
@@ -308,14 +312,16 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
-        {station.transmitterLocality && station.transmitterLocality !== station.address && (
-          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
-            <div className="text-[10px] text-zinc-500">{t.tx_locality}</div>
-            <div className="text-zinc-300 mt-0.5 leading-relaxed">
-              {station.transmitterLocality}
+        {station.transmitterLocality &&
+          station.transmitterLocality !== station.address &&
+          (lang === 'KR' || lang === 'KP' || !/[가-힣]/.test(station.transmitterLocality)) && (
+            <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
+              <div className="text-[10px] text-zinc-500">{t.tx_locality}</div>
+              <div className="text-zinc-300 mt-0.5 leading-relaxed">
+                {station.transmitterLocality}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {station.callsigns && station.callsigns.length > 0 && (
           <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
@@ -392,14 +398,31 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-100 font-medium truncate mt-0.5">
-                      {f.stationName}
-                    </div>
-                    {f.stationOriginalName && f.stationOriginalName !== f.stationName && (
-                      <div className="text-[10px] text-zinc-500 truncate">
-                        {f.stationOriginalName}
-                      </div>
-                    )}
+                    {(() => {
+                      const isKo = lang === 'KR' || lang === 'KP';
+                      const primarySt = isKo
+                        ? f.stationName
+                        : f.stationOriginalName || f.stationName;
+                      const secondarySt = isKo
+                        ? f.stationOriginalName && f.stationOriginalName !== f.stationName
+                          ? f.stationOriginalName
+                          : undefined
+                        : f.stationOriginalName &&
+                            f.stationName !== f.stationOriginalName &&
+                            !/[가-힣]/.test(f.stationName)
+                          ? f.stationName
+                          : undefined;
+                      return (
+                        <>
+                          <div className="text-[11px] text-zinc-100 font-medium truncate mt-0.5">
+                            {primarySt}
+                          </div>
+                          {secondarySt && (
+                            <div className="text-[10px] text-zinc-500 truncate">{secondarySt}</div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <button

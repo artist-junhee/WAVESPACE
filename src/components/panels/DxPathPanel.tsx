@@ -27,6 +27,10 @@ import type {
 } from '@/src/types';
 import type { TranslationDict } from '@/src/i18n';
 import {
+  getMultilingualSearchTokens,
+  resolveStationDisplay,
+} from '@/src/i18n/multilingualNames';
+import {
   bearingToCompass,
   calculateBackBearing,
   calculateLongPath,
@@ -70,6 +74,7 @@ interface DxPathPanelProps {
   onCopyText: (text: string) => void;
   catalog: StationRecord[];
   onFocusCoords: (c: Coordinates, zoom?: number) => void;
+  lang: string;
   t: TranslationDict;
 }
 
@@ -104,6 +109,7 @@ export const DxPathPanel: React.FC<DxPathPanelProps> = ({
   onCopyText,
   catalog,
   onFocusCoords,
+  lang,
   t,
 }) => {
   const [searchP1, setSearchP1] = useState('');
@@ -114,17 +120,19 @@ export const DxPathPanel: React.FC<DxPathPanelProps> = ({
   const [coordError, setCoordError] = useState<string | null>(null);
   const [focusedField, setFocusedField] = useState<'p1' | 'p2' | null>(null);
 
-  const suggestionsP1 = useMemo(() => {
-    const q = searchP1.trim().toLowerCase().replace(/후쿠오카/g, '후국오카');
+  const matchQuickStation = (raw: string) => {
+    const q = raw.normalize('NFC').trim().toLowerCase().replace(/후국오카/g, '후쿠오카');
     if (q.length < 2) return [];
-    return catalog.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 5);
-  }, [searchP1, catalog]);
+    return catalog
+      .filter((s) => {
+        const hay = `${s.name} ${s.originalName || ''} ${s.englishName || ''} ${getMultilingualSearchTokens(s)}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 5);
+  };
 
-  const suggestionsP2 = useMemo(() => {
-    const q = searchP2.trim().toLowerCase().replace(/후쿠오카/g, '후국오카');
-    if (q.length < 2) return [];
-    return catalog.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 5);
-  }, [searchP2, catalog]);
+  const suggestionsP1 = useMemo(() => matchQuickStation(searchP1), [searchP1, catalog]);
+  const suggestionsP2 = useMemo(() => matchQuickStation(searchP2), [searchP2, catalog]);
 
   const applyManualCoords = (target: 'p1' | 'p2') => {
     const lat = parseFloat(manualLat);
@@ -251,20 +259,23 @@ export const DxPathPanel: React.FC<DxPathPanelProps> = ({
 
           {focusedField === 'p1' && suggestionsP1.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1 bg-[#141419] border border-white/15 rounded-xl shadow-2xl z-30 overflow-hidden">
-              {suggestionsP1.map((st) => (
-                <button
-                  key={st.id}
-                  onMouseDown={() => {
-                    onSetP1(st.location, st.name);
-                    onFocusCoords(st.location, 12);
-                    setSearchP1(st.name);
-                  }}
-                  className="w-full px-3 py-2 text-left hover:bg-orange-500/15 flex items-center justify-between gap-2 border-b border-white/5 last:border-b-0 cursor-pointer"
-                >
-                  <span className="text-xs font-semibold text-white truncate">{st.name}</span>
-                  <span className="text-[10px] font-mono text-zinc-500 shrink-0">{st.bandType}</span>
-                </button>
-              ))}
+              {suggestionsP1.map((st) => {
+                const disp = resolveStationDisplay(st, lang);
+                return (
+                  <button
+                    key={st.id}
+                    onMouseDown={() => {
+                      onSetP1(st.location, disp.primaryName);
+                      onFocusCoords(st.location, 12);
+                      setSearchP1(disp.primaryName);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-orange-500/15 flex items-center justify-between gap-2 border-b border-white/5 last:border-b-0 cursor-pointer"
+                  >
+                    <span className="text-xs font-semibold text-white truncate">{disp.primaryName}</span>
+                    <span className="text-[10px] font-mono text-zinc-500 shrink-0">{st.bandType}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -356,20 +367,23 @@ export const DxPathPanel: React.FC<DxPathPanelProps> = ({
 
           {focusedField === 'p2' && suggestionsP2.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1 bg-[#141419] border border-white/15 rounded-xl shadow-2xl z-30 overflow-hidden">
-              {suggestionsP2.map((st) => (
-                <button
-                  key={st.id}
-                  onMouseDown={() => {
-                    onSetP2(st.location, st.name);
-                    onFocusCoords(st.location, 12);
-                    setSearchP2(st.name);
-                  }}
-                  className="w-full px-3 py-2 text-left hover:bg-emerald-500/15 flex items-center justify-between gap-2 border-b border-white/5 last:border-b-0 cursor-pointer"
-                >
-                  <span className="text-xs font-semibold text-white truncate">{st.name}</span>
-                  <span className="text-[10px] font-mono text-zinc-500 shrink-0">{st.bandType}</span>
-                </button>
-              ))}
+              {suggestionsP2.map((st) => {
+                const disp = resolveStationDisplay(st, lang);
+                return (
+                  <button
+                    key={st.id}
+                    onMouseDown={() => {
+                      onSetP2(st.location, disp.primaryName);
+                      onFocusCoords(st.location, 12);
+                      setSearchP2(disp.primaryName);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-emerald-500/15 flex items-center justify-between gap-2 border-b border-white/5 last:border-b-0 cursor-pointer"
+                  >
+                    <span className="text-xs font-semibold text-white truncate">{disp.primaryName}</span>
+                    <span className="text-[10px] font-mono text-zinc-500 shrink-0">{st.bandType}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

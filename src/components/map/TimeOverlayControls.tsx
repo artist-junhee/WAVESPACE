@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar, CloudRain, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import type { RainViewerMetadata } from '@/src/maps/adapters/rainviewerService';
+import type { TranslationDict } from '@/src/i18n';
 import { cn } from '@/src/lib/utils';
 
 interface TimeOverlayControlsProps {
@@ -14,6 +15,7 @@ interface TimeOverlayControlsProps {
   showGibsDate: boolean;
   gibsDate: string;
   onGibsDateChange: (date: string) => void;
+  t: TranslationDict;
   isMobile: boolean;
 }
 
@@ -28,6 +30,7 @@ export const TimeOverlayControls: React.FC<TimeOverlayControlsProps> = ({
   showGibsDate,
   gibsDate,
   onGibsDateChange,
+  t,
   isMobile,
 }) => {
   if (!showRainViewer && !showGibsDate) return null;
@@ -48,7 +51,7 @@ export const TimeOverlayControls: React.FC<TimeOverlayControlsProps> = ({
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-bold text-sky-300 flex items-center gap-1.5">
               <CloudRain className="w-3.5 h-3.5" />
-              RainViewer Radar
+              {t.time_radar_title}
             </span>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono text-zinc-300 tabular-nums">
@@ -119,7 +122,7 @@ export const TimeOverlayControls: React.FC<TimeOverlayControlsProps> = ({
               )}
             >
               <RotateCcw className="w-3 h-3" />
-              Latest
+              {t.time_latest}
             </button>
           </div>
         </div>
