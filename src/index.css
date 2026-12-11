@@ -1,17 +1,96 @@
 @import "tailwindcss";
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css");
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
-body {
+:root {
+  color-scheme: dark;
+  --ws-accent: #F27D26;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #09090b;
   font-family: var(--font-sans);
+  word-break: keep-all;
 }
 
-/* Fix for Leaflet marker icons in production */
+/* Leaflet container & professional dark cartography overrides */
 .leaflet-container {
   width: 100%;
   height: 100%;
+  background: #09090b !important;
+  font-family: inherit !important;
+}
+
+.ws-dark-tile {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(65%);
+}
+
+.leaflet-control-attribution {
+  background: rgba(9, 9, 11, 0.72) !important;
+  color: #71717a !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(8px);
+  border-top-left-radius: 8px;
+  padding: 2px 8px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #a1a1aa !important;
+}
+
+.leaflet-tooltip.ws-tooltip {
+  background: rgba(12, 12, 16, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #f4f4f5;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.leaflet-tooltip.ws-tooltip::before {
+  border-top-color: rgba(12, 12, 16, 0.92);
+}
+
+.leaflet-tooltip.ws-tooltip-rx {
+  border-color: rgba(242, 125, 38, 0.65);
+}
+
+.leaflet-tooltip.ws-tooltip-tx {
+  border-color: rgba(16, 185, 129, 0.65);
+}
+
+/* Subtle technical scrollbars */
+.ws-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.ws-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ws-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+.ws-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(242, 125, 38, 0.45);
+}
+
+/* Safe-area bottom padding on mobile iOS/Android */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

@@ -3,1250 +3,1497 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  MapContainer, 
-  TileLayer, 
-  Marker, 
-  Polyline, 
-  useMapEvents,
-  useMap,
-  Tooltip,
-  LayersControl,
-  CircleMarker
-} from 'react-leaflet';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { 
-  Radio, 
-  MapPin, 
-  Settings, 
-  Database, 
-  Copy, 
-  Download, 
-  Plus, 
-  Trash2, 
-  Search,
-  Maximize2,
-  Minimize2,
-  Share2,
-  Zap,
-  LogIn,
-  LogOut,
-  Target,
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AlertTriangle,
+  BookOpen,
+  BookmarkPlus,
+  Camera,
+  Globe2,
   Layers,
-  ChevronRight,
-  Locate,
-  Navigation,
-  Loader2,
+  Map as MapIcon,
+  Radio,
+  Route,
+  Settings,
   X,
-  Menu,
-  Settings
+  Zap,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 
-import { calculateDistance, calculateBearing, cn, formatCoords } from '@/src/lib/utils';
-import { Coordinates, RadioStation, CalculationResult, AppTheme } from '@/src/types';
-import { MAP_PROVIDERS } from './constants';
-import { TRANSLATIONS, LANGUAGES } from './i18n';
-import { KR_STATIONS } from './kr_stations';
-import { KR_LOW_POWER_STATIONS } from './kr_low_power_stations';
-import { SHORTWAVE_STATIONS } from './shortwave_stations';
-import { JP_STATIONS } from './jp_stations';
+import {
+  bearingToCompass,
+  calculateBackBearing,
+  calculateBearing,
+  calculateDistance,
+  cn,
+  formatCoords,
+  formatDistanceValue,
+  latLngToMaidenhead,
+  unitLabel,
+} from '@/src/lib/utils';
+import type {
+  CalculationResult,
+  Coordinates,
+  CustomMapEntry,
+  DxReceptionLog,
+  MapClickMode,
+  MapOverlayOptions,
+  MapTileProvider,
+  RadioStation,
+  StationDataset,
+  StationRecord,
+  ToastLevel,
+  ToastMessage,
+  UserSettings,
+} from '@/src/types';
+import {
+  BUILTIN_MAP_PROVIDERS,
+  DEFAULT_BASE_MAP_ID,
+  buildAllMapProviders,
+} from '@/src/maps/registry/mapRegistry';
+import { resolveMapTileLayer } from '@/src/maps/adapters/urlAdapter';
+import {
+  fetchRainViewerMetadata,
+  type RainViewerMetadata,
+} from '@/src/maps/adapters/rainviewerService';
+import { getOrCreateGoogleTileSession } from '@/src/maps/adapters/googleSessionAdapter';
+import { resolveApiKey } from '@/src/maps/services/apiKeyService';
+import { LANGUAGES, getTranslations } from '@/src/i18n';
+import {
+  STORAGE_KEYS,
+  buildBackupPayload,
+  hydratePersistedState,
+  parseBackupJson,
+  safeSaveJson,
+} from '@/src/services/storage';
+import { buildStationCatalog } from '@/src/services/stationCatalog';
+import { resolveLocationQuery } from '@/src/services/geocoding';
+import {
+  downloadTextFile,
+  exportDxLogsToCsv,
+  exportGeoJsonPathAndStations,
+  exportMapSnapshotPng,
+} from '@/src/services/mapExport';
 
-// Set up custom marker icons to avoid Leaflet default image issues
-const createCustomIcon = (color: string) => {
-  return L.divIcon({
-    className: 'custom-div-icon',
-    html: `<div style="background-color: ${color}; width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5);"></div>`,
-    iconSize: [14, 14],
-    iconAnchor: [7, 7]
-  });
-};
+import { WaveMap, type RenderableOverlay } from '@/src/components/map/WaveMap';
+import { MapControls } from '@/src/components/map/MapControls';
+import { StationInspector } from '@/src/components/map/StationInspector';
+import { TimeOverlayControls } from '@/src/components/map/TimeOverlayControls';
+import { DxPathPanel } from '@/src/components/panels/DxPathPanel';
+import { StationsPanel } from '@/src/components/panels/StationsPanel';
+import { DxLogPanel } from '@/src/components/panels/DxLogPanel';
+import { SettingsModal } from '@/src/components/modals/SettingsModal';
+import { SaveStationModal } from '@/src/components/modals/SaveStationModal';
+import { DxLogModal } from '@/src/components/modals/DxLogModal';
+import { ToastContainer } from '@/src/components/ToastContainer';
 
-const DEFAULT_THEME: AppTheme = {
-  primaryColor: '#F27D26',
-  lineColor: '#00FF00',
-  fontFamily: '"Pretendard Variable", Pretendard, sans-serif',
-};
+type WorkspaceTab = 'path' | 'stations' | 'log';
 
 export default function App() {
-  const [lang, setLang] = useState('KR');
-  const t = TRANSLATIONS[lang];
+  const [hydrated] = useState(() => hydratePersistedState());
 
-  const [stations, setStations] = useState<RadioStation[]>([]);
+  const [settings, setSettings] = useState<UserSettings>(hydrated.settings);
+  const [stations, setStations] = useState<RadioStation[]>(hydrated.stations);
+  const [history, setHistory] = useState<CalculationResult[]>(hydrated.history);
+  const [customMaps, setCustomMaps] = useState<CustomMapEntry[]>(hydrated.customMaps);
+  const [favorites, setFavorites] = useState<string[]>(hydrated.favorites);
+  const [dxLogs, setDxLogs] = useState<DxReceptionLog[]>(hydrated.dxLogs);
+
+  const t = useMemo(() => getTranslations(settings.lang), [settings.lang]);
+  const isRtl = settings.lang === 'AR';
+
+  // Responsive viewport state
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  const isMobile = viewportWidth < 768;
+  const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
+
+  // Navigation & overlay state
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('path');
+  const [mobileSheetTab, setMobileSheetTab] = useState<WorkspaceTab | null>(null);
+
+  // DX measurement state
   const [p1, setP1] = useState<Coordinates | null>(null);
   const [p2, setP2] = useState<Coordinates | null>(null);
-  const [theme, setTheme] = useState<AppTheme>(DEFAULT_THEME);
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
-  const [showDistanceOnExport, setShowDistanceOnExport] = useState(true);
+  const [p1Label, setP1Label] = useState<string | undefined>(undefined);
+  const [p2Label, setP2Label] = useState<string | undefined>(undefined);
+  const [clickMode, setClickMode] = useState<MapClickMode>('auto');
+  const [selectedStation, setSelectedStation] = useState<StationRecord | null>(null);
+
+  // Modals & async statuses
   const [isSettingsOpen, setSettingsOpen] = useState(false);
-  const [isSaveModalOpen, setSaveModalOpen] = useState(false);
-  const [isMapListOpen, setIsMapListOpen] = useState(false);
-  const [manualCoordInput, setManualCoordInput] = useState({ lat: '', lng: '' });
-  const [searchP1, setSearchP1] = useState('');
-  const [searchP2, setSearchP2] = useState('');
-  const [activeProviderIndex, setActiveProviderIndex] = useState(2);
-  const [dbTab, setDbTab] = useState<'personal' | 'kr' | 'shortwave' | 'jp'>('personal');
-  const [history, setHistory] = useState<CalculationResult[]>([]);
-  const [activeKrRegion, setActiveKrRegion] = useState<string | null>(null);
-  const [activeLowPowerRegion, setActiveLowPowerRegion] = useState<string | null>(null);
-  const [activeSwCategory, setActiveSwCategory] = useState<string | null>(null);
-  const [activeJpRegion, setActiveJpRegion] = useState<string | null>(null);
-  const [isMobile, setIsMobile] = useState(false);
-  const [isBaseMapsOpen, setIsBaseMapsOpen] = useState(true);
-  const [isVworldOpen, setIsVworldOpen] = useState(false);
-  const [isIntegratedOpen, setIsIntegratedOpen] = useState(false);
-  const [isSeoulOpen, setIsSeoulOpen] = useState(false);
-  const [isGlobalOpen, setIsGlobalOpen] = useState(false);
-  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+  const [saveModalTarget, setSaveModalTarget] = useState<{
+    open: boolean;
+    coords: Coordinates | null;
+    editing: RadioStation | null;
+  }>({ open: false, coords: null, editing: null });
+  const [dxLogModalState, setDxLogModalState] = useState<{
+    open: boolean;
+    prefillStation: StationRecord | null;
+  }>({ open: false, prefillStation: null });
+
+  const [searchingTarget, setSearchingTarget] = useState<'p1' | 'p2' | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
   const [isTrackingLocation, setIsTrackingLocation] = useState(false);
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [tileHealth, setTileHealth] = useState<
+    'ok' | 'error' | 'auth_required' | 'loading' | 'unsupported'
+  >('ok');
+  const [overlayErrors, setOverlayErrors] = useState<Record<string, boolean>>({});
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Dynamic map adapter state (RainViewer live frames + Google Official session tokens)
+  const [rainviewerMeta, setRainviewerMeta] = useState<RainViewerMetadata | null>(null);
+  const [rainviewerFrameIndex, setRainviewerFrameIndex] = useState(0);
+  const [isRadarPlaying, setIsRadarPlaying] = useState(false);
+  const [googleSessions, setGoogleSessions] = useState<Record<string, string>>({});
+
+  const mapRef = useRef<L.Map | null>(null);
+  const mapStageRef = useRef<HTMLDivElement>(null);
   const watchIdRef = useRef<number | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
-  const [customMaps, setCustomMaps] = useState<{name: string, url: string, attribution: string}[]>([]);
-  const [newMapData, setNewMapData] = useState({ name: '', url: '', attribution: '' });
+  const pushToast = useCallback((level: ToastLevel, title: string, detail?: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, level, title, detail }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 4200);
+  }, []);
 
-  // Load history from localStorage
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   useEffect(() => {
-    const savedHistory = localStorage.getItem('wavespace-history');
-    if (savedHistory) setHistory(JSON.parse(savedHistory));
+    if (hydrated.corruptedKeys.length > 0) {
+      pushToast('warning', t.storage_recovered, hydrated.corruptedKeys.join(', '));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    const savedStations = localStorage.getItem('wavespace-stations');
-    if (savedStations) setStations(JSON.parse(savedStations));
-
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+  // Sync HTML lang attribute
+  useEffect(() => {
+    const htmlLangMap: Record<string, string> = {
+      KR: 'ko',
+      KP: 'ko',
+      EN: 'en',
+      JP: 'ja',
+      CN: 'zh-Hans',
+      TW: 'zh-Hant',
+      ES: 'es',
+      FR: 'fr',
+      IT: 'it',
+      DE: 'de',
+      RU: 'ru',
+      ID: 'id',
+      HI: 'hi',
+      PH: 'fil',
+      VN: 'vi',
+      AR: 'ar',
+      PT: 'pt',
+      LA: 'la',
     };
-    window.addEventListener('resize', handleResize);
-    handleResize();
-    return () => window.removeEventListener('resize', handleResize);
+    document.documentElement.lang = htmlLangMap[settings.lang] || 'en';
+  }, [settings.lang]);
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('wavespace-history', JSON.stringify(history));
-  }, [history]);
-
-  useEffect(() => {
-    localStorage.setItem('wavespace-stations', JSON.stringify(stations));
-  }, [stations]);
-
-  // Load custom maps from localStorage
-  useEffect(() => {
-    const saved = localStorage.getItem('wavespace-custom-maps');
-    if (saved) setCustomMaps(JSON.parse(saved));
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem('wavespace-custom-maps', JSON.stringify(customMaps));
-  }, [customMaps]);
-
-  const addCustomMap = () => {
-    if (newMapData.name && newMapData.url) {
-      setCustomMaps([...customMaps, newMapData]);
-      setNewMapData({ name: '', url: '', attribution: '' });
-    }
-  };
-
-  const handleLocate = () => {
-    if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        if (mapRef.current) {
-          mapRef.current.flyTo([latitude, longitude], 15);
-        }
-      },
-      (error) => {
-        console.error("Error getting location:", error);
-      }
-    );
-  };
-
-  const toggleTracking = () => {
-    if (isTrackingLocation) {
-      if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-      setIsTrackingLocation(false);
-      setUserLocation(null);
-    } else {
-      if (!navigator.geolocation) {
-        alert("Geolocation not supported");
-        return;
-      }
-      setIsTrackingLocation(true);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        },
-        (err) => {
-          console.error(err);
-          setIsTrackingLocation(false);
-        },
-        { enableHighAccuracy: true }
-      );
-    }
-  };
 
   useEffect(() => {
     return () => {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
+      searchAbortRef.current?.abort();
     };
   }, []);
 
-  const allProviders = [...MAP_PROVIDERS, ...customMaps];
+  // Persist state safely
+  useEffect(() => {
+    const res = safeSaveJson(STORAGE_KEYS.SETTINGS, settings);
+    if (!res.ok) pushToast('error', 'Failed to persist settings', res.error);
+  }, [settings, pushToast]);
 
-  const [newStationData, setNewStationData] = useState({
-    name: '',
-    type: 'VHF/UHF',
-    logoUrl: ''
-  });
+  useEffect(() => {
+    const res = safeSaveJson(STORAGE_KEYS.STATIONS, stations);
+    if (!res.ok) pushToast('error', 'Failed to persist personal stations', res.error);
+  }, [stations, pushToast]);
 
-  const mapRef = useRef<any>(null);
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const fontInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    safeSaveJson(STORAGE_KEYS.HISTORY, history);
+  }, [history]);
 
-  const handleSearch = async (query: string, type: 'p1' | 'p2') => {
-    if (!query) return;
-    try {
-      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`);
-      const data = await resp.json();
-      if (data && data[0]) {
-        const coords = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-        if (type === 'p1') setP1(coords);
-        else setP2(coords);
-        if (mapRef.current) mapRef.current.setView([coords.lat, coords.lng], 13);
+  useEffect(() => {
+    safeSaveJson(STORAGE_KEYS.CUSTOM_MAPS, customMaps);
+  }, [customMaps]);
+
+  useEffect(() => {
+    safeSaveJson(STORAGE_KEYS.FAVORITES, favorites);
+  }, [favorites]);
+
+  useEffect(() => {
+    safeSaveJson(STORAGE_KEYS.DX_LOGS, dxLogs);
+  }, [dxLogs]);
+
+  // Global Map Registry (22 built-in providers + user custom maps)
+  const allProviders = useMemo(() => buildAllMapProviders(customMaps), [customMaps]);
+
+  const activeProvider = useMemo(() => {
+    return (
+      allProviders.find((p) => p.id === settings.activeProviderId) ||
+      BUILTIN_MAP_PROVIDERS.find((p) => p.id === DEFAULT_BASE_MAP_ID) ||
+      BUILTIN_MAP_PROVIDERS[0]
+    );
+  }, [allProviders, settings.activeProviderId]);
+
+  const activeOverlayProviders = useMemo(() => {
+    return settings.activeOverlays
+      .map((ov) => {
+        const prov = allProviders.find((p) => p.id === ov.providerId);
+        return prov ? { ov, prov } : null;
+      })
+      .filter((x): x is { ov: (typeof settings.activeOverlays)[number]; prov: MapTileProvider } => x !== null);
+  }, [settings.activeOverlays, allProviders]);
+
+  const needsRainViewer = useMemo(
+    () =>
+      activeProvider.supportsTime === 'rainviewer-frame' ||
+      activeOverlayProviders.some(({ prov }) => prov.supportsTime === 'rainviewer-frame'),
+    [activeProvider, activeOverlayProviders]
+  );
+
+  const needsGibsDate = useMemo(
+    () =>
+      activeProvider.supportsTime === 'gibs-date' ||
+      activeOverlayProviders.some(({ prov }) => prov.supportsTime === 'gibs-date'),
+    [activeProvider, activeOverlayProviders]
+  );
+
+  // Fetch RainViewer live metadata when needed
+  const loadRainViewer = useCallback(
+    async (force = false) => {
+      const res = await fetchRainViewerMetadata(force);
+      if ('data' in res) {
+        setRainviewerMeta(res.data);
+        const total = res.data.past.length + res.data.nowcast.length;
+        if (total > 0) setRainviewerFrameIndex(Math.max(0, res.data.past.length - 1));
+      } else {
+        pushToast('warning', 'RainViewer unavailable', res.error);
       }
-    } catch (e) {
-      console.error("Search failed", e);
+    },
+    [pushToast]
+  );
+
+  useEffect(() => {
+    if (needsRainViewer && !rainviewerMeta) {
+      loadRainViewer(false);
     }
-  };
+    if (!needsRainViewer && isRadarPlaying) {
+      setIsRadarPlaying(false);
+    }
+  }, [needsRainViewer, rainviewerMeta, isRadarPlaying, loadRainViewer]);
 
-  const confirmSaveToFavorites = () => {
-    if (!p1) return;
-    const newStation: RadioStation = {
-      id: Math.random().toString(36).substring(2, 9),
-      name: newStationData.name || `Station ${stations.length + 1}`,
-      type: newStationData.type,
-      location: p1,
-      logoUrl: newStationData.logoUrl,
-      createdAt: Date.now()
-    };
-    setStations([...stations, newStation]);
-    setSaveModalOpen(false);
-    setNewStationData({ name: '', type: 'VHF/UHF', logoUrl: '' });
-  };
+  // RainViewer playback animation timer
+  useEffect(() => {
+    if (!isRadarPlaying || !rainviewerMeta) return;
+    const total = rainviewerMeta.past.length + rainviewerMeta.nowcast.length;
+    if (total <= 1) return;
+    const id = window.setInterval(() => {
+      setRainviewerFrameIndex((prev) => (prev + 1) % total);
+    }, 800);
+    return () => window.clearInterval(id);
+  }, [isRadarPlaying, rainviewerMeta]);
 
-  const deleteStation = (id: string) => {
-    setStations(stations.filter(s => s.id !== id));
-  };
+  // Official Google Map Tiles API v1 session creation when selected & key present
+  useEffect(() => {
+    const mapTypes = new Set<'roadmap' | 'satellite' | 'terrain'>();
+    if (activeProvider.googleMapType) mapTypes.add(activeProvider.googleMapType);
+    activeOverlayProviders.forEach(({ prov }) => {
+      if (prov.googleMapType) mapTypes.add(prov.googleMapType);
+    });
+    if (mapTypes.size === 0) return;
 
-  const handleFontUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const fontName = file.name.split('.')[0];
-      const newStyle = document.createElement('style');
-      newStyle.appendChild(document.createTextNode(`@font-face { font-family: "${fontName}"; src: url("${ev.target?.result}"); }`));
-      document.head.appendChild(newStyle);
-      setTheme({ ...theme, fontFamily: `"${fontName}", sans-serif` });
-    };
-    reader.readAsDataURL(file);
-  };
+    const key = resolveApiKey('GOOGLE_MAPS_API_KEY', settings.apiKeys);
+    if (!key) return;
 
-  const exportMap = async () => {
-    if (!mapContainerRef.current || isCapturing) return;
-    
-    setIsCapturing(true);
-    try {
-      // Small delay to ensure any pending UI updates are rendered
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      const canvas = await html2canvas(mapContainerRef.current, {
-        useCORS: true,
-        allowTaint: false,
-        logging: false,
-        backgroundColor: '#0a0a0c',
-        scale: 2,
-        ignoreElements: (element) => {
-          return element.classList.contains('leaflet-control-container') || 
-                 element.classList.contains('z-[1000]');
+    mapTypes.forEach((mt) => {
+      getOrCreateGoogleTileSession(key, mt, settings.lang).then((res) => {
+        if ('session' in res) {
+          setGoogleSessions((prev) => ({ ...prev, [mt]: res.session.session }));
+        } else {
+          pushToast('error', 'Google Map Tiles API', res.error);
         }
       });
-      
-      const link = document.createElement('a');
-      link.download = `wavespace-capture-${Date.now()}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    } catch (error) {
-      console.error("Capture failed:", error);
-      alert("캡쳐 중 오류가 발생했습니다. (일부 지도는 보안 정책상 캡쳐가 제한될 수 있습니다)");
-    } finally {
-      setIsCapturing(false);
+    });
+  }, [activeProvider, activeOverlayProviders, settings.apiKeys, settings.lang, pushToast]);
+
+  // Protocol-aware tile URL resolution
+  const resolutionContext = useMemo(
+    () => ({
+      apiKeys: settings.apiKeys,
+      appLang: settings.lang,
+      gibsDate: settings.gibsDate || 'default',
+      rainviewerMeta,
+      rainviewerFrameIndex,
+      googleSessions,
+    }),
+    [
+      settings.apiKeys,
+      settings.lang,
+      settings.gibsDate,
+      rainviewerMeta,
+      rainviewerFrameIndex,
+      googleSessions,
+    ]
+  );
+
+  const resolvedBaseLayer = useMemo(
+    () => resolveMapTileLayer(activeProvider, resolutionContext),
+    [activeProvider, resolutionContext]
+  );
+
+  const renderableOverlays = useMemo<RenderableOverlay[]>(
+    () =>
+      activeOverlayProviders.map(({ ov, prov }) => ({
+        provider: prov,
+        resolved: resolveMapTileLayer(prov, resolutionContext),
+        visible: ov.visible,
+        opacity: ov.opacity,
+      })),
+    [activeOverlayProviders, resolutionContext]
+  );
+
+  // Unified validated 161+ station catalog
+  const catalog = useMemo(() => buildStationCatalog(stations), [stations]);
+  const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
+
+  const visibleStations = useMemo(() => {
+    if (!settings.mapOptions.showStations) return [];
+    const vis = settings.mapOptions.visibleDatasets;
+    return catalog.filter((st) => vis[st.dataset]);
+  }, [catalog, settings.mapOptions.showStations, settings.mapOptions.visibleDatasets]);
+
+  // Geodesic calculation result
+  const result = useMemo<CalculationResult | null>(() => {
+    if (!p1 || !p2) return null;
+    const distKm = calculateDistance(p1.lat, p1.lng, p2.lat, p2.lng);
+    const bearing = calculateBearing(p1.lat, p1.lng, p2.lat, p2.lng);
+    const backBearing = calculateBackBearing(p1.lat, p1.lng, p2.lat, p2.lng);
+    return {
+      id: `${p1.lat.toFixed(5)}-${p1.lng.toFixed(5)}-${p2.lat.toFixed(5)}-${p2.lng.toFixed(5)}`,
+      p1,
+      p2,
+      p1Label,
+      p2Label,
+      distanceKm: distKm,
+      distanceMiles: distKm * 0.621371,
+      bearing,
+      backBearing,
+      timestamp: Date.now(),
+    };
+  }, [p1, p2, p1Label, p2Label]);
+
+  useEffect(() => {
+    if (!result) return;
+    setHistory((prev) => {
+      if (prev[0]?.id === result.id) return prev;
+      const filtered = prev.filter((item) => item.id !== result.id);
+      return [result, ...filtered].slice(0, 50);
+    });
+  }, [result]);
+
+  // Settings & Map Layer Callbacks
+  const updateSettings = useCallback((patch: Partial<UserSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const updateMapOptions = useCallback((patch: Partial<MapOverlayOptions>) => {
+    setSettings((prev) => ({
+      ...prev,
+      mapOptions: { ...prev.mapOptions, ...patch },
+    }));
+  }, []);
+
+  const toggleDatasetVisibility = useCallback((ds: StationDataset) => {
+    setSettings((prev) => ({
+      ...prev,
+      mapOptions: {
+        ...prev.mapOptions,
+        visibleDatasets: {
+          ...prev.mapOptions.visibleDatasets,
+          [ds]: !prev.mapOptions.visibleDatasets[ds],
+        },
+      },
+    }));
+  }, []);
+
+  const handleSelectBaseMap = useCallback((provider: MapTileProvider) => {
+    setSettings((prev) => ({
+      ...prev,
+      activeProviderId: provider.id,
+      recentMapIds: [provider.id, ...prev.recentMapIds.filter((id) => id !== provider.id)].slice(0, 12),
+    }));
+  }, []);
+
+  const handleToggleOverlay = useCallback((provider: MapTileProvider) => {
+    setSettings((prev) => {
+      const exists = prev.activeOverlays.some((o) => o.providerId === provider.id);
+      const nextOverlays = exists
+        ? prev.activeOverlays.filter((o) => o.providerId !== provider.id)
+        : [
+            ...prev.activeOverlays,
+            {
+              providerId: provider.id,
+              visible: true,
+              opacity: provider.defaultOpacity ?? 0.75,
+            },
+          ];
+      return {
+        ...prev,
+        activeOverlays: nextOverlays,
+        recentMapIds: [provider.id, ...prev.recentMapIds.filter((id) => id !== provider.id)].slice(0, 12),
+      };
+    });
+  }, []);
+
+  const handleToggleOverlayVisible = useCallback((providerId: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      activeOverlays: prev.activeOverlays.map((o) =>
+        o.providerId === providerId ? { ...o, visible: !o.visible } : o
+      ),
+    }));
+  }, []);
+
+  const handleSetOverlayOpacity = useCallback((providerId: string, opacity: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      activeOverlays: prev.activeOverlays.map((o) =>
+        o.providerId === providerId ? { ...o, opacity } : o
+      ),
+    }));
+  }, []);
+
+  const handleMoveOverlay = useCallback((providerId: string, dir: 'up' | 'down') => {
+    setSettings((prev) => {
+      const idx = prev.activeOverlays.findIndex((o) => o.providerId === providerId);
+      if (idx < 0) return prev;
+      const target = dir === 'up' ? idx - 1 : idx + 1;
+      if (target < 0 || target >= prev.activeOverlays.length) return prev;
+      const next = [...prev.activeOverlays];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return { ...prev, activeOverlays: next };
+    });
+  }, []);
+
+  const handleClearOverlays = useCallback(() => {
+    setSettings((prev) => ({ ...prev, activeOverlays: [] }));
+    setOverlayErrors({});
+  }, []);
+
+  const handleToggleFavoriteMap = useCallback((providerId: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      favoriteMapIds: prev.favoriteMapIds.includes(providerId)
+        ? prev.favoriteMapIds.filter((id) => id !== providerId)
+        : [providerId, ...prev.favoriteMapIds],
+    }));
+  }, []);
+
+  const handleOverlayError = useCallback((providerId: string, hasError: boolean) => {
+    setOverlayErrors((prev) => {
+      if (prev[providerId] === hasError) return prev;
+      return { ...prev, [providerId]: hasError };
+    });
+  }, []);
+
+  // DX Coordinate & Station Callbacks
+  const handleSetP1 = useCallback((coords: Coordinates | null, label?: string) => {
+    setP1(coords);
+    setP1Label(coords ? label : undefined);
+  }, []);
+
+  const handleSetP2 = useCallback((coords: Coordinates | null, label?: string) => {
+    setP2(coords);
+    setP2Label(coords ? label : undefined);
+  }, []);
+
+  const handleSwapPoints = useCallback(() => {
+    setP1(p2);
+    setP2(p1);
+    setP1Label(p2Label);
+    setP2Label(p1Label);
+  }, [p1, p2, p1Label, p2Label]);
+
+  const focusCoords = useCallback((coords: Coordinates, zoom = 12) => {
+    mapRef.current?.flyTo([coords.lat, coords.lng], zoom, { duration: 0.8 });
+  }, []);
+
+  const fitActivePath = useCallback(() => {
+    if (!p1 || !p2 || !mapRef.current) return;
+    const bounds = L.latLngBounds([p1.lat, p1.lng], [p2.lat, p2.lng]);
+    mapRef.current.fitBounds(bounds, { padding: [64, 64], maxZoom: 14 });
+  }, [p1, p2]);
+
+  const copyToClipboard = useCallback(
+    async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        pushToast('success', t.copied_toast, text);
+      } catch {
+        pushToast('error', 'Clipboard unavailable');
+      }
+    },
+    [pushToast, t.copied_toast]
+  );
+
+  const handleSearchQuery = useCallback(
+    async (query: string, target: 'p1' | 'p2') => {
+      if (!query.trim()) return;
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      setSearchingTarget(target);
+
+      const outcome = await resolveLocationQuery(query, catalog, controller.signal);
+      setSearchingTarget(null);
+
+      if ('error' in outcome) {
+        if (outcome.error.code === 'not_found') {
+          pushToast('warning', t.search_not_found, query);
+        } else if (outcome.error.code !== 'empty') {
+          pushToast('error', t.search_error, outcome.error.message);
+        }
+        return;
+      }
+
+      const { coords, label } = outcome.result;
+      if (target === 'p1') handleSetP1(coords, label);
+      else handleSetP2(coords, label);
+      focusCoords(coords, 12);
+    },
+    [catalog, focusCoords, handleSetP1, handleSetP2, pushToast, t.search_error, t.search_not_found]
+  );
+
+  const locateUser = useCallback(
+    (setAsPointA: boolean) => {
+      if (!navigator.geolocation) {
+        pushToast('error', t.gps_unsupported);
+        return;
+      }
+      setIsLocating(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setIsLocating(false);
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setUserLocation(coords);
+          if (setAsPointA) handleSetP1(coords, 'GPS');
+          focusCoords(coords, 14);
+        },
+        (err) => {
+          setIsLocating(false);
+          pushToast('error', t.gps_denied, err.message);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    },
+    [focusCoords, handleSetP1, pushToast, t.gps_denied, t.gps_unsupported]
+  );
+
+  const toggleTracking = useCallback(() => {
+    if (isTrackingLocation) {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      setIsTrackingLocation(false);
+      pushToast('info', t.tracking_off);
+      return;
     }
+
+    if (!navigator.geolocation) {
+      pushToast('error', t.gps_unsupported);
+      return;
+    }
+
+    setIsTrackingLocation(true);
+    pushToast('info', t.tracking_on);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      },
+      (err) => {
+        setIsTrackingLocation(false);
+        if (watchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+        }
+        pushToast('error', t.gps_denied, err.message);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 }
+    );
+  }, [isTrackingLocation, pushToast, t.gps_denied, t.gps_unsupported, t.tracking_off, t.tracking_on]);
+
+  const toggleFavorite = useCallback((stationId: string) => {
+    setFavorites((prev) =>
+      prev.includes(stationId) ? prev.filter((id) => id !== stationId) : [...prev, stationId]
+    );
+  }, []);
+
+  const handleSelectStationOnMap = useCallback((st: StationRecord) => {
+    setSelectedStation(st);
+  }, []);
+
+  const handleStationAsTx = useCallback(
+    (st: StationRecord) => {
+      handleSetP2(st.location, st.name);
+      setSelectedStation(st);
+      if (p1 && mapRef.current) {
+        const bounds = L.latLngBounds([p1.lat, p1.lng], [st.location.lat, st.location.lng]);
+        mapRef.current.fitBounds(bounds, { padding: [70, 70], maxZoom: 13 });
+      } else {
+        focusCoords(st.location, st.dataset === 'shortwave' ? 8 : 12);
+      }
+      if (isMobile) setMobileSheetTab(null);
+    },
+    [focusCoords, handleSetP2, isMobile, p1]
+  );
+
+  const handleStationAsRx = useCallback(
+    (st: StationRecord) => {
+      handleSetP1(st.location, st.name);
+      focusCoords(st.location, 12);
+      if (isMobile) setMobileSheetTab(null);
+    },
+    [focusCoords, handleSetP1, isMobile]
+  );
+
+  const handleSavePersonalStation = useCallback(
+    (data: Omit<RadioStation, 'id' | 'createdAt'>, existingId?: string) => {
+      if (existingId) {
+        setStations((prev) => prev.map((s) => (s.id === existingId ? { ...s, ...data } : s)));
+      } else {
+        const created: RadioStation = {
+          ...data,
+          id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: Date.now(),
+        };
+        setStations((prev) => [created, ...prev]);
+      }
+      setSaveModalTarget({ open: false, coords: null, editing: null });
+      pushToast('success', t.save_db, data.name);
+    },
+    [pushToast, t.save_db]
+  );
+
+  const handleDeletePersonalStation = useCallback((rawId: string) => {
+    setStations((prev) => prev.filter((s) => s.id !== rawId));
+    setFavorites((prev) => prev.filter((id) => id !== `user:${rawId}`));
+    setSelectedStation((prev) => (prev?.rawUserStationId === rawId ? null : prev));
+  }, []);
+
+  const handleSaveDxLog = useCallback(
+    (entry: Omit<DxReceptionLog, 'id' | 'createdAt'>) => {
+      const created: DxReceptionLog = {
+        ...entry,
+        id: `dx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now(),
+      };
+      setDxLogs((prev) => [created, ...prev]);
+      setDxLogModalState({ open: false, prefillStation: null });
+      pushToast('success', t.dx_log_new, `${entry.stationName} (${entry.frequency || entry.mode})`);
+    },
+    [pushToast, t.dx_log_new]
+  );
+
+  const handlePlotDxLog = useCallback(
+    (log: DxReceptionLog) => {
+      handleSetP1(log.rxLocation, log.rxLabel || 'RX');
+      handleSetP2(log.txLocation, log.stationName);
+      if (mapRef.current) {
+        const bounds = L.latLngBounds(
+          [log.rxLocation.lat, log.rxLocation.lng],
+          [log.txLocation.lat, log.txLocation.lng]
+        );
+        mapRef.current.fitBounds(bounds, { padding: [70, 70], maxZoom: 13 });
+      }
+      if (isMobile) setMobileSheetTab(null);
+    },
+    [handleSetP1, handleSetP2, isMobile]
+  );
+
+  const handleExportPng = useCallback(async () => {
+    if (!mapRef.current || !mapStageRef.current || isCapturing) return;
+    setIsCapturing(true);
+    const res = await exportMapSnapshotPng({
+      map: mapRef.current,
+      container: mapStageRef.current,
+      p1,
+      p2,
+      p1Label,
+      p2Label,
+      lineColor: settings.theme.lineColor,
+      primaryColor: settings.theme.primaryColor,
+      distanceUnit: settings.distanceUnit,
+      showDistanceOnExport: settings.mapOptions.showDistanceOnExport,
+      showGreatCircle: settings.mapOptions.showGreatCircle,
+      visibleStations,
+      providerName: activeProvider.name,
+      tileFilter: activeProvider.tileFilter,
+    });
+    setIsCapturing(false);
+
+    if (!res.ok) {
+      pushToast('error', 'Export failed', res.error);
+    } else if (res.corsRestrictedTiles) {
+      pushToast('warning', t.export_success, t.export_cors_notice);
+    } else {
+      pushToast('success', t.export_success);
+    }
+  }, [
+    activeProvider.name,
+    activeProvider.tileFilter,
+    isCapturing,
+    p1,
+    p1Label,
+    p2,
+    p2Label,
+    pushToast,
+    settings.distanceUnit,
+    settings.mapOptions.showDistanceOnExport,
+    settings.mapOptions.showGreatCircle,
+    settings.theme.lineColor,
+    settings.theme.primaryColor,
+    t.export_cors_notice,
+    t.export_success,
+    visibleStations,
+  ]);
+
+  const handleExportGeoJson = useCallback(() => {
+    exportGeoJsonPathAndStations(p1, p2, visibleStations);
+    pushToast('success', t.export_geojson);
+  }, [p1, p2, pushToast, t.export_geojson, visibleStations]);
+
+  const handleExportBackup = useCallback(() => {
+    const payload = buildBackupPayload({
+      settings,
+      stations,
+      favorites,
+      history,
+      dxLogs,
+      customMaps,
+    });
+    downloadTextFile(
+      `wavespace-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json'
+    );
+    pushToast('success', t.export_backup);
+  }, [customMaps, dxLogs, favorites, history, pushToast, settings, stations, t.export_backup]);
+
+  const handleImportBackup = useCallback(
+    (jsonText: string) => {
+      const parsed = parseBackupJson(jsonText);
+      if (!parsed.valid) {
+        pushToast('error', t.backup_invalid, parsed.error);
+        return;
+      }
+      setStations(parsed.stations);
+      setFavorites(parsed.favorites);
+      setHistory(parsed.history);
+      setDxLogs(parsed.dxLogs);
+      setCustomMaps(parsed.customMaps);
+      if (parsed.settings) {
+        setSettings((prev) => ({
+          ...prev,
+          ...parsed.settings,
+          theme: { ...prev.theme, ...(parsed.settings?.theme || {}) },
+          mapOptions: {
+            ...prev.mapOptions,
+            ...(parsed.settings?.mapOptions || {}),
+            visibleDatasets: {
+              ...prev.mapOptions.visibleDatasets,
+              ...(parsed.settings?.mapOptions?.visibleDatasets || {}),
+            },
+          },
+        }));
+      }
+      pushToast(
+        'success',
+        t.backup_restored,
+        `${parsed.stations.length} stations · ${parsed.dxLogs.length} DX logs · ${parsed.history.length} history`
+      );
+    },
+    [pushToast, t.backup_invalid, t.backup_restored]
+  );
+
+  const renderPanelContent = (tab: WorkspaceTab) => {
+    if (tab === 'path') {
+      return (
+        <DxPathPanel
+          p1={p1}
+          p2={p2}
+          p1Label={p1Label}
+          p2Label={p2Label}
+          onSetP1={handleSetP1}
+          onSetP2={handleSetP2}
+          onSwapPoints={handleSwapPoints}
+          onUseGpsForP1={() => locateUser(true)}
+          isLocating={isLocating}
+          onSearchQuery={handleSearchQuery}
+          searchingTarget={searchingTarget}
+          clickMode={clickMode}
+          onClickModeChange={setClickMode}
+          result={result}
+          distanceUnit={settings.distanceUnit}
+          onChangeUnit={(u) => updateSettings({ distanceUnit: u })}
+          showLongPath={settings.mapOptions.showLongPath}
+          onToggleLongPath={() =>
+            updateMapOptions({ showLongPath: !settings.mapOptions.showLongPath })
+          }
+          history={history}
+          onSelectHistory={(h) => {
+            handleSetP1(h.p1, h.p1Label);
+            handleSetP2(h.p2, h.p2Label);
+            if (mapRef.current) {
+              const bounds = L.latLngBounds([h.p1.lat, h.p1.lng], [h.p2.lat, h.p2.lng]);
+              mapRef.current.fitBounds(bounds, { padding: [64, 64], maxZoom: 13 });
+            }
+            if (isMobile) setMobileSheetTab(null);
+          }}
+          onDeleteHistoryItem={(id) => setHistory((prev) => prev.filter((item) => item.id !== id))}
+          onClearHistory={() => setHistory([])}
+          onOpenSaveStation={() =>
+            setSaveModalTarget({ open: true, coords: p2 || p1, editing: null })
+          }
+          onOpenLogDx={() => setDxLogModalState({ open: true, prefillStation: null })}
+          onExportPng={handleExportPng}
+          onExportGeoJson={handleExportGeoJson}
+          onFitPath={fitActivePath}
+          onCopyText={copyToClipboard}
+          catalog={catalog}
+          onFocusCoords={focusCoords}
+          t={t}
+        />
+      );
+    }
+
+    if (tab === 'stations') {
+      return (
+        <StationsPanel
+          catalog={catalog}
+          favoritesSet={favoritesSet}
+          onToggleFavorite={toggleFavorite}
+          onSelectStationAsTx={handleStationAsTx}
+          onInspectStation={(st) => {
+            setSelectedStation(st);
+            focusCoords(st.location, st.dataset === 'shortwave' ? 7 : 12);
+            if (isMobile) setMobileSheetTab(null);
+          }}
+          onAddPersonalStation={() =>
+            setSaveModalTarget({ open: true, coords: p2 || p1, editing: null })
+          }
+          onDeletePersonalStation={handleDeletePersonalStation}
+          referencePoint={p1 || userLocation}
+          distanceUnit={settings.distanceUnit}
+          t={t}
+        />
+      );
+    }
+
+    return (
+      <DxLogPanel
+        logs={dxLogs}
+        distanceUnit={settings.distanceUnit}
+        onNewLog={() => setDxLogModalState({ open: true, prefillStation: null })}
+        onPlotLog={handlePlotDxLog}
+        onDeleteLog={(id) => setDxLogs((prev) => prev.filter((l) => l.id !== id))}
+        onExportCsv={() => {
+          exportDxLogsToCsv(dxLogs);
+          pushToast('success', t.export_csv);
+        }}
+        t={t}
+      />
+    );
   };
 
-  const result: CalculationResult | null = (p1 && p2) ? {
-    p1, p2,
-    id: `${p1.lat}-${p1.lng}-${p2.lat}-${p2.lng}`,
-    distanceKm: calculateDistance(p1.lat, p1.lng, p2.lat, p2.lng),
-    distanceMiles: calculateDistance(p1.lat, p1.lng, p2.lat, p2.lng) * 0.621371,
-    bearing: calculateBearing(p1.lat, p1.lng, p2.lat, p2.lng),
-    timestamp: Date.now()
-  } : null;
-
-  // Track history
-  useEffect(() => {
-    if (result) {
-      setHistory(prev => {
-        const alreadyExists = prev.find(h => h.id === result.id);
-        if (alreadyExists) return prev;
-        return [result, ...prev].slice(0, 5);
-      });
-    }
-  }, [result?.id]);
+  const navTabs: {
+    id: WorkspaceTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }[] = [
+    { id: 'path', label: t.tab_dx_path, icon: Route },
+    { id: 'stations', label: t.tab_stations, icon: Radio, badge: catalog.length },
+    { id: 'log', label: t.tab_dx_log, icon: BookOpen, badge: dxLogs.length || undefined },
+  ];
 
   return (
-    <div className="flex h-screen bg-[#0a0a0c] text-gray-300 overflow-hidden font-sans relative" style={{ fontFamily: theme.fontFamily }}>
-      {/* Sidebar Overlay for Mobile */}
+    <div
+      className="flex h-screen w-screen bg-[#09090b] text-zinc-200 overflow-hidden relative select-none"
+      style={{ fontFamily: settings.theme.fontFamily }}
+    >
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Tablet Sidebar Backdrop */}
       <AnimatePresence>
-        {isMobile && isSidebarOpen && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
+        {isTablet && isSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setSidebarOpen(false)}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm z-30"
+            onClick={() => setIsSidebarOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[960]"
           />
         )}
       </AnimatePresence>
 
-      {/* Sidebar */}
-      <AnimatePresence>
-        {isSidebarOpen && (
-          <motion.aside 
-            initial={isMobile ? { x: "-100%" } : { x: -320 }} 
-            animate={{ x: 0 }} 
-            exit={isMobile ? { x: "-100%" } : { x: -320 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+      {/* Desktop & Tablet Workspace Sidebar */}
+      <AnimatePresence initial={false}>
+        {!isMobile && isSidebarOpen && (
+          <motion.aside
+            dir={isRtl ? 'rtl' : 'ltr'}
+            initial={{ x: -360, opacity: 0.7 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: -360, opacity: 0.7 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
             className={cn(
-              "bg-[#121214] border-r border-[#1e1e22] flex flex-col z-40 shadow-2xl transition-all duration-300",
-              isMobile ? "absolute inset-y-0 left-0 w-[85%] max-w-[320px]" : "w-80 relative"
+              'bg-[#111115] border-r border-white/10 flex flex-col z-[970] shadow-2xl shrink-0 select-text',
+              isTablet ? 'fixed inset-y-0 left-0 w-[340px]' : 'w-[360px] relative'
             )}
           >
-            <div className="p-6 space-y-4 border-b border-[#1e1e22]">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-gradient-to-br from-orange-500 to-red-600 rounded-lg shadow-lg shadow-orange-500/20">
-                  <Zap className="w-5 h-5 text-white" />
+            {/* Brand Header */}
+            <div className="px-4 pt-4 pb-3 border-b border-white/8 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
+                    <Zap className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="font-black text-white tracking-tight text-lg italic leading-none">
+                      {t.title}
+                    </h1>
+                    <p className="text-[10px] text-zinc-500 truncate mt-0.5">{t.subtitle}</p>
+                  </div>
                 </div>
-                <div>
-                  <h1 className="font-black text-white tracking-tighter text-xl italic">{t.title}</h1>
-                  <p className="text-[9px] text-gray-500 uppercase tracking-[0.3em] font-sans">{t.subtitle}</p>
-                </div>
-              </div>
 
-              {/* Language Switcher */}
-              <div className="space-y-1.5">
-                <label className="text-[9px] font-bold text-gray-600 uppercase tracking-widest px-1">{t.language}</label>
-                <select 
-                  value={lang} 
-                  onChange={(e) => setLang(e.target.value)}
-                  className="w-full bg-[#1a1a1d] border border-white/5 rounded-xl px-3 py-2 text-[10px] font-bold text-gray-400 focus:outline-none focus:border-orange-500/50 appearance-none"
-                >
-                  {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-8">
-              {/* Point A */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-orange-500 flex items-center gap-2">
-                    <Target className="w-3 h-3" /> {t.transmitter}
-                  </label>
-                  {p1 && <button onClick={() => setP1(null)} className="text-[9px] text-gray-600 hover:text-red-500 font-bold tracking-widest">{t.reset}</button>}
-                </div>
-                <div className="space-y-2">
-                  <div className="bg-[#0a0a0c] border border-[#1e1e22] rounded-xl flex items-center px-3 group focus-within:border-orange-500/50 transition-all">
-                    <input 
-                      placeholder={t.search_placeholder} 
-                      className="bg-transparent py-3 text-sm text-white focus:outline-none w-full"
-                      value={searchP1} onChange={e => setSearchP1(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && handleSearch(searchP1, 'p1')}
-                    />
-                    <button onClick={() => handleSearch(searchP1, 'p1')} className="text-gray-500 hover:text-white transition-colors">
-                      <Search className="w-4 h-4" />
-                    </button>
-                  </div>
-                  
-                  <div className="flex items-center justify-between px-3 py-2 bg-orange-500/5 border border-orange-500/10 rounded-xl">
-                    <span className="text-[10px] font-mono text-gray-500 uppercase">Coord:</span>
-                    <span className="text-[10px] font-mono font-bold text-orange-500">
-                      {p1 ? formatCoords(p1.lat, p1.lng) : '---'}
-                    </span>
-                    {p1 && (
-                      <button onClick={() => navigator.clipboard.writeText(formatCoords(p1.lat, p1.lng))} className="hover:text-white">
-                        <Copy className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* Point B */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-green-500 flex items-center gap-2">
-                    <MapPin className="w-3 h-3" /> {t.receiver}
-                  </label>
-                  {p2 && <button onClick={() => setP2(null)} className="text-[9px] text-gray-600 hover:text-red-500 font-bold tracking-widest">{t.reset}</button>}
-                </div>
-                <div className="space-y-2">
-                  <div className="bg-[#0a0a0c] border border-[#1e1e22] rounded-xl flex items-center px-3 group focus-within:border-green-500/50 transition-all">
-                    <input 
-                      placeholder={t.search_placeholder} 
-                      className="bg-transparent py-3 text-sm text-white focus:outline-none w-full"
-                      value={searchP2} onChange={e => setSearchP2(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && handleSearch(searchP2, 'p2')}
-                    />
-                    <button onClick={() => handleSearch(searchP2, 'p2')} className="text-gray-500 hover:text-white transition-colors">
-                      <Search className="w-4 h-4" />
-                    </button>
-                  </div>
-                  
-                  <div className="flex items-center justify-between px-3 py-2 bg-green-500/5 border border-green-500/10 rounded-xl">
-                    <span className="text-[10px] font-mono text-gray-500 uppercase">Coord:</span>
-                    <span className="text-[10px] font-mono font-bold text-green-500">
-                      {p2 ? formatCoords(p2.lat, p2.lng) : '---'}
-                    </span>
-                    {p2 && (
-                      <button onClick={() => navigator.clipboard.writeText(formatCoords(p2.lat, p2.lng))} className="hover:text-white">
-                        <Copy className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* Result */}
-              {result && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-orange-500/5 border border-orange-500/20 rounded-2xl p-5 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-[9px] font-bold text-gray-500 uppercase">{t.distance}</p>
-                      <p className="text-2xl font-black text-white">{result.distanceKm.toFixed(2)}<span className="text-[10px] ml-1 text-orange-500">KM</span></p>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-bold text-gray-500 uppercase">{t.bearing}</p>
-                      <p className="text-2xl font-black text-white">{result.bearing.toFixed(1)}°</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => setSaveModalOpen(true)} className="flex-1 py-3 bg-orange-500 text-white rounded-xl text-[10px] font-bold hover:shadow-lg transition-all uppercase tracking-widest">{t.save_db}</button>
-                    <button onClick={() => navigator.clipboard.writeText(`${result.distanceKm.toFixed(2)}km, ${result.bearing.toFixed(1)}°`)} className="p-3 bg-white/5 rounded-xl"><Copy className="w-4 h-4" /></button>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Recent History */}
-              {history.length > 0 && (
-                <section className="space-y-4 pt-4 border-t border-[#1e1e22]">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{t.recent_history}</label>
-                    <button onClick={() => setHistory([])} className="text-[8px] text-gray-600 hover:text-red-500 uppercase font-black">{t.reset}</button>
-                  </div>
-                  <div className="space-y-2">
-                    {history.map((h, idx) => (
-                      <div 
-                        key={idx} 
-                        onClick={() => { 
-                          setP1(h.p1); 
-                          setP2(h.p2); 
-                          if (mapRef.current) {
-                            const bounds = L.latLngBounds([h.p1.lat, h.p1.lng], [h.p2.lat, h.p2.lng]);
-                            mapRef.current.fitBounds(bounds, { padding: [50, 50] });
-                          }
-                        }}
-                        className="p-3 bg-[#1a1a1d] border border-white/5 rounded-xl flex items-center justify-between group hover:border-orange-500/20 transition-all cursor-pointer"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-black text-white">{h.distanceKm.toFixed(2)}</span>
-                            <span className="text-[8px] text-orange-500 font-bold uppercase">KM</span>
-                          </div>
-                          <p className="text-[8px] text-gray-600 font-mono italic">Bearing: {h.bearing.toFixed(1)}°</p>
-                        </div>
-                        <Share2 className="w-3 h-3 text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </div>
+                {/* Compact Language Selector */}
+                <div className="flex items-center gap-1 bg-black/50 border border-white/10 rounded-lg px-2 py-1 shrink-0">
+                  <Globe2 className="w-3 h-3 text-zinc-500" />
+                  <select
+                    aria-label={t.language}
+                    value={settings.lang}
+                    onChange={(e) => updateSettings({ lang: e.target.value })}
+                    className="bg-transparent text-[11px] font-semibold text-zinc-300 focus:outline-none cursor-pointer max-w-[92px]"
+                  >
+                    {LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code} className="bg-[#111115] text-zinc-200">
+                        {l.label}
+                      </option>
                     ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Favorites & KR DB */}
-              <section className="space-y-4 pt-4 border-t border-[#1e1e22]">
-                <div className="flex items-center justify-between">
-                  <div className="flex gap-2">
-                    <button 
-                      onClick={() => setDbTab('personal')}
-                      className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg transition-all",
-                        dbTab === 'personal' ? "text-orange-500 bg-orange-500/10" : "text-gray-500 hover:text-gray-300"
-                      )}
-                    >
-                      {t.personal_db || "PERSONAL"}
-                    </button>
-                    <button 
-                      onClick={() => setDbTab('shortwave')}
-                      className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg transition-all",
-                        dbTab === 'shortwave' ? "text-purple-500 bg-purple-500/10" : "text-gray-500 hover:text-gray-300"
-                      )}
-                    >
-                      {t.db_shortwave || "SHORTWAVE"}
-                    </button>
-                    <button 
-                      onClick={() => setDbTab('kr')}
-                      className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg transition-all",
-                        dbTab === 'kr' ? "text-blue-500 bg-blue-500/10" : "text-gray-500 hover:text-gray-300"
-                      )}
-                    >
-                      {t.kr_db || "REPUBLIC OF KOREA"}
-                    </button>
-                    <button 
-                      onClick={() => setDbTab('jp')}
-                      className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg transition-all",
-                        dbTab === 'jp' ? "text-red-500 bg-red-500/10" : "text-gray-500 hover:text-gray-300"
-                      )}
-                    >
-                      {t.jp_db || "JAPAN"}
-                    </button>
-                  </div>
-                  <Database className="w-3.5 h-3.5 text-gray-700" />
+                  </select>
                 </div>
+              </div>
 
-                <div className="space-y-2">
-                  {dbTab === 'personal' && stations.map(s => (
-                    <div key={s.id} className="p-3 bg-[#1a1a1d] border border-white/5 rounded-xl flex items-center justify-between group hover:border-orange-500/30 transition-all cursor-pointer" onClick={() => { setP2(s.location); if (mapRef.current) mapRef.current.setView([s.location.lat, s.location.lng], 13); }}>
-                      <div className="flex items-center gap-3">
-                        {s.logoUrl ? <img src={s.logoUrl} className="w-8 h-8 rounded bg-black object-cover" alt="L" /> : <div className="w-8 h-8 rounded bg-black flex items-center justify-center text-[10px] font-bold text-orange-500">ST</div>}
-                        <div>
-                          <p className="text-xs font-bold text-white truncate max-w-[120px]">{s.name}</p>
-                          <p className="text-[9px] font-mono text-gray-600">{s.location.lat.toFixed(3)}, {s.location.lng.toFixed(3)}</p>
-                        </div>
-                      </div>
-                      <button onClick={(e) => { e.stopPropagation(); deleteStation(s.id); }} className="opacity-0 group-hover:opacity-100 p-1 text-gray-600 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
-                    </div>
-                  ))}
-
-                  {dbTab === 'kr' && (
-                    <div className="space-y-4">
-                      {/* Low Power Section */}
-                      <div className="mb-4">
-                        <button 
-                          onClick={() => setActiveLowPowerRegion(activeLowPowerRegion === 'Root' ? null : 'Root')}
-                          className="w-full flex items-center justify-between px-3 py-2 bg-purple-500/10 rounded-xl border border-purple-500/20 hover:bg-purple-500/20 transition-all font-bold text-purple-400 text-[11px]"
-                        >
-                          <div className="flex items-center gap-2">
-                             <Zap className="w-3 h-3" />
-                             <span>{t.db_low_power || "Small Power Radio"}</span>
-                          </div>
-                          <Plus className={cn("w-3 h-3 transition-transform", activeLowPowerRegion === 'Root' && "rotate-45")} />
-                        </button>
-                        
-                        <AnimatePresence>
-                          {activeLowPowerRegion === 'Root' && (
-                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden mt-2 space-y-3 pl-1">
-                              {['Seoul, Gyeonggi & Gangwon', 'Chungcheong & Sejong', 'Gyeongsang', 'Jeolla & Jeju', 'AFN/Military Relay'].map(subRegion => (
-                                <div key={subRegion} className="space-y-1.5">
-                                  <div className="text-[9px] font-black text-gray-600 uppercase tracking-widest pl-2 mb-1">{subRegion}</div>
-                                  <div className="space-y-1">
-                                    {KR_LOW_POWER_STATIONS.filter(s => s.region === subRegion).map(s => (
-                                      <div 
-                                        key={s.name} 
-                                        className="p-2.5 bg-purple-500/5 border border-purple-500/10 rounded-lg hover:border-purple-500/40 transition-all cursor-pointer"
-                                        onClick={() => { setP2({lat: s.lat, lng: s.lng}); if (mapRef.current) mapRef.current.setView([s.lat, s.lng], 13); }}
-                                      >
-                                        <div className="flex items-center justify-between">
-                                          <p className="text-[10px] font-bold text-gray-200">{s.name}</p>
-                                          {(s.power || s.freq) && (
-                                            <span className="text-[7px] text-purple-500 font-mono px-1 py-0.5 bg-purple-500/10 rounded">{s.freq || s.power}</span>
-                                          )}
-                                        </div>
-                                        <p className="text-[8px] text-gray-500 mt-1 truncate">{s.address}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </motion.div>
+              {/* 3-Tab Workspace Navigation */}
+              <div className="grid grid-cols-3 gap-1 bg-black/50 p-1 rounded-xl border border-white/6">
+                {navTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={cn(
+                        'py-2 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap',
+                        active
+                          ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
+                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{tab.label}</span>
+                      {tab.id === 'log' && tab.badge !== undefined && (
+                        <span
+                          className={cn(
+                            'text-[9px] font-mono px-1 rounded',
+                            active ? 'bg-black/25 text-white' : 'bg-white/8 text-zinc-400'
                           )}
-                        </AnimatePresence>
-                      </div>
-
-                      <div className="h-px bg-white/5 mx-2" />
-
-                      {[
-                        { id: 'reg_seoul', label: t.reg_seoul },
-                        { id: 'reg_gangwon', label: t.reg_gangwon },
-                        { id: 'reg_chungcheong', label: t.reg_chungcheong },
-                        { id: 'reg_jeolla', label: t.reg_jeolla },
-                        { id: 'reg_gyeongsang', label: t.reg_gyeongsang },
-                        { id: 'reg_jeju', label: t.reg_jeju }
-                      ].map(region => (
-                        <div key={region.id} className="space-y-1.5">
-                          <button 
-                            onClick={() => setActiveKrRegion(activeKrRegion === region.id ? null : region.id)}
-                            className="w-full flex items-center justify-between px-3 py-1.5 bg-white/5 rounded-lg border border-white/5 hover:bg-white/10 transition-all"
-                          >
-                            <span className="text-[10px] font-bold text-gray-400">{region.label}</span>
-                            <Plus className={cn("w-3 h-3 text-gray-600 transition-transform", activeKrRegion === region.id && "rotate-45")} />
-                          </button>
-                          
-                          <AnimatePresence>
-                            {activeKrRegion === region.id && (
-                              <motion.div 
-                                initial={{ height: 0, opacity: 0 }} 
-                                animate={{ height: 'auto', opacity: 1 }} 
-                                exit={{ height: 0, opacity: 0 }}
-                                className="overflow-hidden space-y-1 pl-2"
-                              >
-                                {KR_STATIONS.filter(s => {
-                                  if (region.id === 'reg_seoul') return s.region === '수도권';
-                                  if (region.id === 'reg_gangwon') return s.region === '강원권';
-                                  if (region.id === 'reg_chungcheong') return s.region === '충청권';
-                                  if (region.id === 'reg_jeolla') return s.region === '전라권';
-                                  if (region.id === 'reg_gyeongsang') return s.region === '경상권';
-                                  if (region.id === 'reg_jeju') return s.region === '제주권';
-                                  return false;
-                                }).map(s => (
-                                  <div 
-                                    key={s.name} 
-                                    className="p-2 bg-black/40 border border-white/5 rounded-lg hover:border-blue-500/30 transition-all cursor-pointer"
-                                    onClick={() => {
-                                      const loc = { lat: s.lat, lng: s.lng };
-                                      setP2(loc);
-                                      if (mapRef.current) mapRef.current.setView([loc.lat, loc.lng], 13);
-                                    }}
-                                  >
-                                    <p className="text-[10px] font-bold text-white truncate">{s.name}</p>
-                                    <div className="flex items-center justify-between mt-1">
-                                      <span className="text-[8px] font-mono text-gray-600">{s.lat.toFixed(3)}, {s.lng.toFixed(3)}</span>
-                                      <span className="text-[8px] px-1 bg-white/5 rounded text-gray-500">{s.type}</span>
-                                    </div>
-                                  </div>
-                                ))}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {dbTab === 'jp' && (
-                    <div className="space-y-4">
-                      {['Hokkaido', 'Kanto & Chubu', 'Kinki & Kyushu', 'Islands'].map(region => (
-                        <div key={region} className="space-y-1.5">
-                          <button 
-                            onClick={() => setActiveJpRegion(activeJpRegion === region ? null : region)}
-                            className="w-full flex items-center justify-between px-3 py-1.5 bg-white/5 rounded-lg border border-white/5 hover:bg-white/10 transition-all"
-                          >
-                            <span className="text-[10px] font-bold text-gray-400">{region}</span>
-                            <Plus className={cn("w-3 h-3 text-gray-600 transition-transform", activeJpRegion === region && "rotate-45")} />
-                          </button>
-                          
-                          <AnimatePresence>
-                            {activeJpRegion === region && (
-                              <motion.div 
-                                initial={{ height: 0, opacity: 0 }} 
-                                animate={{ height: 'auto', opacity: 1 }} 
-                                exit={{ height: 0, opacity: 0 }}
-                                className="overflow-hidden space-y-1 pl-2"
-                              >
-                                {JP_STATIONS.filter(s => s.region === region).map(s => (
-                                  <div 
-                                    key={s.name} 
-                                    className="p-2 bg-black/40 border border-white/5 rounded-lg hover:border-red-500/30 transition-all cursor-pointer"
-                                    onClick={() => {
-                                      const loc = { lat: s.lat, lng: s.lng };
-                                      setP2(loc);
-                                      if (mapRef.current) mapRef.current.setView([loc.lat, loc.lng], 12);
-                                    }}
-                                  >
-                                    <p className="text-[10px] font-bold text-white truncate">{s.name}</p>
-                                    <p className="text-[8px] text-gray-500 mt-0.5">{s.address}</p>
-                                    <div className="mt-1 text-[7px] font-mono text-gray-700">
-                                      {s.lat.toFixed(3)}, {s.lng.toFixed(3)}
-                                    </div>
-                                  </div>
-                                ))}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {dbTab === 'shortwave' && (
-                    <div className="space-y-4">
-                      {/* Domestic Section */}
-                      <div className="space-y-1.5">
-                        <button 
-                          onClick={() => setActiveSwCategory(activeSwCategory === 'domestic' ? null : 'domestic')}
-                          className="w-full flex items-center justify-between px-3 py-1.5 bg-white/5 rounded-lg border border-white/5 hover:bg-white/10 transition-all"
                         >
-                          <span className="text-[10px] font-bold text-gray-400">대한민국 국내 송신소</span>
-                          <Plus className={cn("w-3 h-3 text-gray-600 transition-transform", activeSwCategory === 'domestic' && "rotate-45")} />
-                        </button>
-                        <AnimatePresence>
-                          {activeSwCategory === 'domestic' && (
-                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden space-y-1 pl-2">
-                              {SHORTWAVE_STATIONS.filter(s => s.category === 'domestic').map(s => (
-                                <div key={s.name} className="p-2 bg-black/40 border border-white/5 rounded-lg hover:border-purple-500/30 transition-all cursor-pointer" onClick={() => { setP2({lat: s.lat, lng: s.lng}); if (mapRef.current) mapRef.current.setView([s.lat, s.lng], 13); }}>
-                                  <p className="text-[10px] font-bold text-white truncate">{s.name}</p>
-                                  <p className="text-[8px] text-gray-500 mt-0.5">{s.address}</p>
-                                </div>
-                              ))}
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-
-                      {/* Overseas Section */}
-                      <div className="space-y-1.5">
-                        <button 
-                          onClick={() => setActiveSwCategory(activeSwCategory === 'overseas' ? null : 'overseas')}
-                          className="w-full flex items-center justify-between px-3 py-1.5 bg-white/5 rounded-lg border border-white/5 hover:bg-white/10 transition-all"
-                        >
-                          <span className="text-[10px] font-bold text-gray-400">해외 주요 송신소</span>
-                          <Plus className={cn("w-3 h-3 text-gray-600 transition-transform", activeSwCategory === 'overseas' && "rotate-45")} />
-                        </button>
-                        <AnimatePresence>
-                          {activeSwCategory === 'overseas' && (
-                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden space-y-2 pl-2">
-                              {/* Grouped by Country */}
-                              {['일본 (Japan)', '대만 (Taiwan)', 'Others'].map(country => {
-                                const countryStations = country === 'Others' 
-                                  ? SHORTWAVE_STATIONS.filter(s => s.category === 'overseas' && s.country !== '일본 (Japan)' && s.country !== '대만 (Taiwan)')
-                                  : SHORTWAVE_STATIONS.filter(s => s.country === country);
-                                
-                                return (
-                                  <div key={country} className="space-y-1">
-                                    <div className="text-[8px] font-black text-gray-600 uppercase tracking-widest pl-1">{country}</div>
-                                    {countryStations.map(s => (
-                                      <div key={s.name} className="p-2 bg-black/40 border border-white/5 rounded-lg hover:border-purple-500/30 transition-all cursor-pointer" onClick={() => { setP2({lat: s.lat, lng: s.lng}); if (mapRef.current) mapRef.current.setView([s.lat, s.lng], 8); }}>
-                                        <p className="text-[10px] font-bold text-white truncate">{s.name}</p>
-                                        <p className="text-[8px] text-gray-500 mt-0.5">{s.address}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                );
-                              })}
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="p-4 border-t border-[#1e1e22]">
-              <button onClick={() => setSettingsOpen(true)} className="w-full py-3 bg-white/5 rounded-xl text-[10px] font-bold flex items-center justify-center gap-2 hover:bg-white/10 text-gray-300"><Settings className="w-4 h-4" /> {t.config}</button>
+            {/* Active Workspace Tab Body */}
+            <div className="flex-1 overflow-y-auto ws-scroll p-4">
+              {renderPanelContent(activeTab)}
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 border-t border-white/8 bg-black/25 flex items-center justify-between gap-2">
+              <button
+                onClick={() => setSettingsOpen(true)}
+                className="flex-1 py-2.5 bg-white/[0.05] hover:bg-white/[0.1] border border-white/8 rounded-xl text-xs font-bold flex items-center justify-center gap-2 text-zinc-200 transition-colors cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5 text-orange-400" />
+                {t.config}
+              </button>
+              <button
+                onClick={handleExportPng}
+                disabled={isCapturing}
+                title={t.export_png}
+                className="py-2.5 px-3 bg-white/[0.05] hover:bg-white/[0.1] border border-white/8 rounded-xl text-zinc-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="w-4 h-4" />
+              </button>
             </div>
           </motion.aside>
         )}
       </AnimatePresence>
 
-      <main className="flex-1 relative bg-black flex flex-col" ref={mapContainerRef}>
-        <MapContainer 
-          center={[37.5, 127]} zoom={7} scrollWheelZoom className="w-full h-full"
-          ref={mapRef} zoomControl={false}
-        >
-          <TileLayer 
-            url={allProviders[activeProviderIndex]?.url || MAP_PROVIDERS[0].url} 
-            attribution={allProviders[activeProviderIndex]?.attribution || ''} 
-            tms={allProviders[activeProviderIndex]?.tms}
-            crossOrigin={true}
-            {...(allProviders[activeProviderIndex]?.options || {})}
-          />
-          <MapEvents 
-            p1={p1} p2={p2} onP1Change={setP1} onP2Change={setP2} 
-            lineColor={theme.lineColor} 
-          />
-          {p1 && <Marker position={[p1.lat, p1.lng]} icon={createCustomIcon('#F27D26')}><Tooltip permanent>TX: {p1.lat.toFixed(4)}</Tooltip></Marker>}
-          {p2 && <Marker position={[p2.lat, p2.lng]} icon={createCustomIcon('#00FF00')}><Tooltip permanent>RX: {p2.lat.toFixed(4)}</Tooltip></Marker>}
-          {p1 && p2 && <Polyline positions={[[p1.lat, p1.lng], [p2.lat, p2.lng]]} color={theme.lineColor} weight={3} dashArray="10, 10" />}
-          
-          {userLocation && (
-            <CircleMarker 
-              center={[userLocation.lat, userLocation.lng]} 
-              radius={8}
-              pathOptions={{ fillColor: '#3B82F6', fillOpacity: 0.8, color: 'white', weight: 3 }}
-            >
-              <Tooltip direction="top" offset={[0, -5]} opacity={1} permanent={false}>
-                You are here
-              </Tooltip>
-            </CircleMarker>
-          )}
-        </MapContainer>
+      {/* Main Map Stage */}
+      <main
+        className={cn('flex-1 relative bg-[#09090b] overflow-hidden', isMobile && 'pb-16')}
+        ref={mapStageRef}
+        dir="ltr"
+      >
+        <WaveMap
+          mapRef={mapRef}
+          activeProvider={activeProvider}
+          resolvedBaseLayer={resolvedBaseLayer}
+          activeOverlays={renderableOverlays}
+          p1={p1}
+          p2={p2}
+          p1Label={p1Label}
+          p2Label={p2Label}
+          onP1Change={handleSetP1}
+          onP2Change={handleSetP2}
+          clickMode={clickMode}
+          lineColor={settings.theme.lineColor}
+          primaryColor={settings.theme.primaryColor}
+          userLocation={userLocation}
+          mapOptions={settings.mapOptions}
+          visibleStations={visibleStations}
+          selectedStationId={selectedStation?.id || null}
+          favoritesSet={favoritesSet}
+          onSelectStation={handleSelectStationOnMap}
+          onTileHealthChange={setTileHealth}
+          onOverlayError={handleOverlayError}
+          t={t}
+          isMobile={isMobile}
+        />
 
-        {/* Global UI Overlays */}
-        <div className={cn(
-          "absolute flex flex-col gap-3 z-[1000] transition-all duration-300",
-          isMobile ? "bottom-6 right-6" : "top-6 right-6"
-        )}>
-          <button 
-            onClick={() => setSidebarOpen(!isSidebarOpen)} 
-            className="w-12 h-12 bg-orange-500 text-white rounded-2xl flex items-center justify-center shadow-2xl shadow-orange-500/20 transition-all active:scale-95"
-          >
-             {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-          
-          <button 
-            onClick={() => setIsMapListOpen(!isMapListOpen)} 
-            className={cn(
-              "w-12 h-12 bg-[#121214]/90 backdrop-blur-md border border-[#1e1e22] rounded-2xl flex items-center justify-center shadow-2xl transition-all active:scale-95",
-              isMapListOpen ? "text-orange-500 border-orange-500/50" : "text-white"
-            )}
-          >
-             <Layers className="w-5 h-5" />
-          </button>
+        {/* Mobile Compact Top Header Bar */}
+        {isMobile && (
+          <div className="absolute top-3 inset-x-3 z-[920] flex items-center justify-between gap-2 pointer-events-none">
+            <div className="pointer-events-auto bg-[#111115]/92 backdrop-blur-xl border border-white/12 rounded-2xl px-3 py-2 flex items-center gap-2 shadow-xl max-w-[65%]">
+              <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center shrink-0">
+                <Zap className="w-3.5 h-3.5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black text-white italic leading-none">{t.title}</div>
+                <div className="text-[10px] font-mono text-zinc-400 truncate mt-0.5">
+                  {result
+                    ? `${formatDistanceValue(result.distanceKm, settings.distanceUnit, 1)} ${unitLabel(settings.distanceUnit)} · ${result.bearing.toFixed(0)}°`
+                    : activeProvider.name}
+                </div>
+              </div>
+            </div>
 
-          <button 
-            onClick={handleLocate}
-            className="w-12 h-12 bg-[#121214]/90 backdrop-blur-md border border-[#1e1e22] rounded-2xl flex items-center justify-center shadow-2xl transition-all active:scale-95 text-white hover:text-orange-500"
-          >
-            <Locate className="w-5 h-5" />
-          </button>
-
-          <button 
-            onClick={toggleTracking}
-            className={cn(
-              "w-12 h-12 bg-[#121214]/90 backdrop-blur-md border rounded-2xl flex items-center justify-center shadow-2xl transition-all active:scale-95",
-              isTrackingLocation ? "text-blue-500 border-blue-500/50 shadow-[0_0_15px_rgba(59,130,246,0.3)]" : "text-white border-[#1e1e22]"
-            )}
-          >
-            <Navigation className={cn("w-5 h-5", isTrackingLocation && "fill-blue-500/20")} />
-          </button>
-
-          <AnimatePresence>
-            {isMapListOpen && (
-              <motion.div 
-                initial={isMobile ? { y: 20, opacity: 0 } : { opacity: 0, scale: 0.95, x: 20 }} 
-                animate={isMobile ? { y: 0, opacity: 1 } : { opacity: 1, scale: 1, x: 0 }} 
-                exit={isMobile ? { y: 20, opacity: 0 } : { opacity: 0, scale: 0.95, x: 20 }}
-                className={cn(
-                   "absolute z-[1000] bg-[#121214]/95 backdrop-blur-xl border border-[#1e1e22] rounded-3xl shadow-2xl p-4 space-y-4 overflow-hidden",
-                   isMobile ? "bottom-24 left-4 right-4 w-auto" : "top-28 right-0 w-64"
-                )}
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <button
+                onClick={handleExportPng}
+                disabled={isCapturing}
+                aria-label={t.export_png}
+                className="w-9 h-9 bg-[#111115]/92 backdrop-blur-xl border border-white/12 rounded-xl flex items-center justify-center text-zinc-200 shadow-lg cursor-pointer"
               >
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">MAP PROVIDERS</h3>
-                </div>
-                <div className="space-y-4 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
-                  {/* Global Maps Group */}
-                  <div className="space-y-1.5">
-                    <button 
-                      onClick={() => setIsGlobalOpen(!isGlobalOpen)}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition-all group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.global_maps || "GLOBAL"}</span>
-                      </div>
-                      <ChevronRight className={cn("w-3 h-3 text-gray-600 transition-transform", isGlobalOpen && "rotate-90")} />
-                    </button>
- 
-                    <AnimatePresence>
-                      {isGlobalOpen && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }} 
-                          animate={{ height: 'auto', opacity: 1 }} 
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-1.5 pl-2 pt-1"
-                        >
-                          {MAP_PROVIDERS.filter(p => p.category === 'global').map((p, i) => {
-                            const originalIndex = MAP_PROVIDERS.findIndex(prov => prov.name === p.name);
-                            return (
-                              <button 
-                                key={p.name + originalIndex} 
-                                onClick={() => { setActiveProviderIndex(originalIndex); setIsMapListOpen(false); }}
-                                className={cn(
-                                  "w-full p-2.5 rounded-xl flex items-center justify-between group transition-all",
-                                  activeProviderIndex === originalIndex ? "bg-emerald-500/10 border border-emerald-500/20" : "bg-white/5 border border-transparent hover:bg-white/10"
-                                )}
-                              >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span className={cn("text-[10px] font-bold", activeProviderIndex === originalIndex ? "text-emerald-500" : "text-gray-300")}>{p.name}</span>
-                                  <span className="text-[7px] text-gray-700 font-mono italic">TMS/XYZ Layer</span>
-                                </div>
-                                {activeProviderIndex === originalIndex && <Zap className="w-2.5 h-2.5 text-emerald-500" />}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Default Maps Group */}
-                  <div className="space-y-1.5 pt-2 border-t border-white/5">
-                    <button 
-                      onClick={() => setIsBaseMapsOpen(!isBaseMapsOpen)}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition-all group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-orange-500 shadow-[0_0_8px_rgba(242,125,38,0.5)]" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.base_maps || "DEFAULT"}</span>
-                      </div>
-                      <ChevronRight className={cn("w-3 h-3 text-gray-600 transition-transform", isBaseMapsOpen && "rotate-90")} />
-                    </button>
-
-                    <AnimatePresence>
-                      {isBaseMapsOpen && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }} 
-                          animate={{ height: 'auto', opacity: 1 }} 
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-1.5 pl-2 pt-1"
-                        >
-                          {MAP_PROVIDERS.filter(p => !p.category || p.category === 'base').map((p, i) => {
-                            const originalIndex = MAP_PROVIDERS.findIndex(prov => prov.name === p.name);
-                            return (
-                              <button 
-                                key={p.name + originalIndex} 
-                                onClick={() => { setActiveProviderIndex(originalIndex); setIsMapListOpen(false); }}
-                                className={cn(
-                                  "w-full p-2.5 rounded-xl flex items-center justify-between group transition-all",
-                                  activeProviderIndex === originalIndex ? "bg-orange-500/10 border border-orange-500/20" : "bg-white/5 border border-transparent hover:bg-white/10"
-                                )}
-                              >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span className={cn("text-[10px] font-bold", activeProviderIndex === originalIndex ? "text-orange-500" : "text-gray-300")}>{p.name}</span>
-                                  <span className="text-[7px] text-gray-700 font-mono italic">TMS Layer</span>
-                                </div>
-                                {activeProviderIndex === originalIndex && <Zap className="w-2.5 h-2.5 text-orange-500" />}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Integrated Maps Group */}
-                  <div className="space-y-1.5 pt-2 border-t border-white/5">
-                    <button 
-                      onClick={() => setIsIntegratedOpen(!isIntegratedOpen)}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition-all group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.5)]" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.integrated_maps || "INTEGRATED"}</span>
-                      </div>
-                      <ChevronRight className={cn("w-3 h-3 text-gray-600 transition-transform", isIntegratedOpen && "rotate-90")} />
-                    </button>
-
-                    <AnimatePresence>
-                      {isIntegratedOpen && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }} 
-                          animate={{ height: 'auto', opacity: 1 }} 
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-1.5 pl-2 pt-1"
-                        >
-                          {MAP_PROVIDERS.filter(p => p.category === 'integrated').map((p, i) => {
-                            const originalIndex = MAP_PROVIDERS.findIndex(prov => prov.name === p.name);
-                            return (
-                              <button 
-                                key={p.name + originalIndex} 
-                                onClick={() => { setActiveProviderIndex(originalIndex); setIsMapListOpen(false); }}
-                                className={cn(
-                                  "w-full p-2.5 rounded-xl flex items-center justify-between group transition-all",
-                                  activeProviderIndex === originalIndex ? "bg-purple-500/10 border border-purple-500/20" : "bg-white/5 border border-transparent hover:bg-white/10"
-                                )}
-                              >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span className={cn("text-[10px] font-bold", activeProviderIndex === originalIndex ? "text-purple-500" : "text-gray-300")}>{p.name}</span>
-                                  <span className="text-[7px] text-gray-700 font-mono italic">Combined Layer</span>
-                                </div>
-                                {activeProviderIndex === originalIndex && <Zap className="w-2.5 h-2.5 text-purple-500" />}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Vworld Maps Group */}
-                  <div className="space-y-1.5 pt-2 border-t border-white/5">
-                    <button 
-                      onClick={() => setIsVworldOpen(!isVworldOpen)}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition-all group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.vworld_maps || "VWORLD"}</span>
-                      </div>
-                      <ChevronRight className={cn("w-3 h-3 text-gray-600 transition-transform", isVworldOpen && "rotate-90")} />
-                    </button>
-
-                    <AnimatePresence>
-                      {isVworldOpen && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }} 
-                          animate={{ height: 'auto', opacity: 1 }} 
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-1.5 pl-2 pt-1"
-                        >
-                          {MAP_PROVIDERS.filter(p => p.category === 'vworld').map((p, i) => {
-                            const originalIndex = MAP_PROVIDERS.findIndex(prov => prov.name === p.name);
-                            return (
-                              <button 
-                                key={p.name + originalIndex} 
-                                onClick={() => { setActiveProviderIndex(originalIndex); setIsMapListOpen(false); }}
-                                className={cn(
-                                  "w-full p-2.5 rounded-xl flex items-center justify-between group transition-all",
-                                  activeProviderIndex === originalIndex ? "bg-blue-500/10 border border-blue-500/20" : "bg-white/5 border border-transparent hover:bg-white/10"
-                                )}
-                              >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span className={cn("text-[10px] font-bold", activeProviderIndex === originalIndex ? "text-blue-500" : "text-gray-300")}>{p.name}</span>
-                                  <span className="text-[7px] text-gray-700 font-mono italic">KR TMS Layer</span>
-                                </div>
-                                {activeProviderIndex === originalIndex && <Zap className="w-2.5 h-2.5 text-blue-500" />}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Seoul Maps Group */}
-                  <div className="space-y-1.5 pt-2 border-t border-white/5">
-                    <button 
-                      onClick={() => setIsSeoulOpen(!isSeoulOpen)}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition-all group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.seoul_maps || "SEOUL"}</span>
-                      </div>
-                      <ChevronRight className={cn("w-3 h-3 text-gray-600 transition-transform", isSeoulOpen && "rotate-90")} />
-                    </button>
-
-                    <AnimatePresence>
-                      {isSeoulOpen && (
-                        <motion.div 
-                          initial={{ height: 0, opacity: 0 }} 
-                          animate={{ height: 'auto', opacity: 1 }} 
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-1.5 pl-2 pt-1"
-                        >
-                          {MAP_PROVIDERS.filter(p => p.category === 'seoul').map((p, i) => {
-                            const originalIndex = MAP_PROVIDERS.findIndex(prov => prov.name === p.name);
-                            return (
-                              <button 
-                                key={p.name + originalIndex} 
-                                onClick={() => { setActiveProviderIndex(originalIndex); setIsMapListOpen(false); }}
-                                className={cn(
-                                  "w-full p-2.5 rounded-xl flex items-center justify-between group transition-all",
-                                  activeProviderIndex === originalIndex ? "bg-red-500/10 border border-red-500/20" : "bg-white/5 border border-transparent hover:bg-white/10"
-                                )}
-                              >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span className={cn("text-[10px] font-bold", activeProviderIndex === originalIndex ? "text-red-500" : "text-gray-300")}>{p.name}</span>
-                                  <span className="text-[7px] text-gray-700 font-mono italic">TMS Layer</span>
-                                </div>
-                                {activeProviderIndex === originalIndex && <Zap className="w-2.5 h-2.5 text-red-500" />}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
- 
-                  {/* Custom Maps */}
-                  {customMaps.length > 0 && (
-                    <div className="space-y-1.5 pt-2 border-t border-white/5">
-                      <p className="text-[8px] font-black text-gray-700 uppercase tracking-widest pl-1">CUSTOM</p>
-                      {customMaps.map((p, i) => {
-                        const globalIndex = MAP_PROVIDERS.length + i;
-                        return (
-                          <button 
-                            key={p.name + globalIndex} 
-                            onClick={() => { setActiveProviderIndex(globalIndex); setIsMapListOpen(false); }}
-                            className={cn(
-                              "w-full p-3 rounded-2xl flex items-center justify-between group transition-all",
-                              activeProviderIndex === globalIndex ? "bg-orange-500/20 border border-orange-500/30" : "bg-white/5 border border-transparent hover:bg-white/10"
-                            )}
-                          >
-                            <div className="flex flex-col items-start gap-0.5">
-                              <span className={cn("text-[11px] font-bold", activeProviderIndex === globalIndex ? "text-orange-500" : "text-gray-300")}>{p.name}</span>
-                              <span className="text-[8px] text-gray-600 font-mono italic">User TMS</span>
-                            </div>
-                            <div className={cn(
-                              "w-6 h-6 rounded-lg flex items-center justify-center transition-all",
-                              activeProviderIndex === globalIndex ? "bg-orange-500 text-white" : "bg-white/5 text-gray-700 group-hover:text-gray-400"
-                            )}>
-                              <Layers className="w-3 h-3" />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Floating Metrics */}
-        {result && !isMobile && (
-          <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-[1000] px-8 py-4 bg-[#121214]/80 backdrop-blur-2xl border border-white/5 rounded-3xl shadow-2xl pointer-events-none">
-            <div className="flex items-center gap-12">
-              <div className="flex items-center gap-3">
-                <div className="w-1 h-8 bg-orange-500 rounded-full" />
-                <div>
-                  <p className="text-[9px] font-bold text-gray-500 tracking-widest uppercase">Path Distance</p>
-                  <p className="text-xl font-black text-white tabular-nums">{result.distanceKm.toFixed(3)} KM</p>
-                </div>
-              </div>
-              <div className="h-4 w-px bg-white/5" />
-              <div className="flex items-center gap-3">
-                <div>
-                  <p className="text-[9px] font-bold text-gray-500 tracking-widest uppercase text-right">Azimuth</p>
-                  <p className="text-xl font-black text-white tabular-nums text-right">{result.bearing.toFixed(1)}°</p>
-                </div>
-                <div className="w-1 h-8 bg-green-500 rounded-full" />
-              </div>
+                <Camera className="w-4 h-4" />
+              </button>
+              <select
+                aria-label={t.language}
+                value={settings.lang}
+                onChange={(e) => updateSettings({ lang: e.target.value })}
+                className="h-9 bg-[#111115]/92 backdrop-blur-xl border border-white/12 rounded-xl px-2.5 py-0 text-[11px] font-bold text-zinc-200 shadow-lg leading-9"
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-[#111115]">
+                    {l.code}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         )}
-      </main>
 
-      {/* Settings Modal (Simplified) */}
-      <AnimatePresence>
-        {isSettingsOpen && (
-          <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setSettingsOpen(false)} />
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="relative bg-[#121214] border border-[#1e1e22] rounded-3xl p-8 w-full max-w-md space-y-8">
-              <h2 className="text-xl font-black text-white italic">CONFIG</h2>
-                <div className="space-y-6">
-                  <div>
-                    <label className="text-[10px] font-bold text-gray-500 uppercase mb-3 block tracking-widest">Line Color</label>
-                  <div className="flex gap-2">
-                    <input 
-                      type="color" 
-                      value={theme.lineColor} 
-                      onChange={e => setTheme({...theme, lineColor: e.target.value})} 
-                      className="w-12 h-12 bg-transparent cursor-pointer rounded-xl border-none p-0 overflow-hidden" 
-                    />
-                    <input 
-                      type="text" 
-                      value={theme.lineColor} 
-                      onChange={e => setTheme({...theme, lineColor: e.target.value})} 
-                      className="flex-1 p-2.5 bg-black border border-[#1e1e22] rounded-xl text-[11px] font-mono text-white"
-                      placeholder="#00FF00"
-                    />
-                  </div>
+        {/* Desktop Top-Left Status & Active Provider Pill */}
+        {!isMobile && (
+          <div className="absolute top-4 left-4 z-[900] flex flex-col gap-2 max-w-md pointer-events-none">
+            <div className="pointer-events-auto inline-flex items-center gap-2 bg-[#111115]/88 backdrop-blur-xl border border-white/10 rounded-xl px-3 py-1.5 text-[11px] shadow-lg self-start">
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  tileHealth === 'ok'
+                    ? 'bg-emerald-400'
+                    : tileHealth === 'loading'
+                      ? 'bg-sky-400 animate-pulse'
+                      : 'bg-amber-400'
+                )}
+              />
+              <span className="font-bold text-zinc-200">{activeProvider.name}</span>
+              <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/8 text-zinc-400">
+                {activeProvider.protocol}
+              </span>
+              {settings.activeOverlays.length > 0 && (
+                <>
+                  <span className="text-white/15">|</span>
+                  <span className="text-sky-300 font-mono flex items-center gap-1">
+                    <Layers className="w-3 h-3" />+{settings.activeOverlays.length}
+                  </span>
+                </>
+              )}
+              <span className="text-white/15">|</span>
+              <span className="text-zinc-400 font-mono">
+                {visibleStations.length} {t.tab_stations}
+              </span>
+            </div>
+
+            {/* Tile Auth / Error Recovery Banner */}
+            {(tileHealth === 'auth_required' ||
+              tileHealth === 'error' ||
+              tileHealth === 'unsupported') && (
+              <div className="pointer-events-auto bg-[#161214]/96 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3 shadow-2xl space-y-2">
+                <div className="flex items-start gap-2 text-xs text-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    {tileHealth === 'auth_required'
+                      ? `${t.provider_auth_needed} (${activeProvider.apiKeyName || 'API_KEY'})`
+                      : tileHealth === 'unsupported'
+                        ? resolvedBaseLayer.status === 'unsupported'
+                          ? resolvedBaseLayer.reason
+                          : 'Unsupported tile format for raster view.'
+                        : t.provider_tile_error}
+                  </span>
                 </div>
-                {/* Custom TMS/WMTS */}
-                <div className="space-y-3 pt-4 border-t border-white/5">
-                  <label className="text-[10px] font-bold text-gray-500 uppercase block tracking-widest">Add Custom TMS Maps</label>
-                  <div className="space-y-2">
-                    <input 
-                      placeholder="Map Name (e.g. Vworld Hybrid)" 
-                      value={newMapData.name} onChange={e => setNewMapData({...newMapData, name: e.target.value})}
-                      className="w-full p-2.5 bg-black border border-[#1e1e22] rounded-xl text-[11px]"
-                    />
-                    <input 
-                      placeholder="Tile URL (https://.../{z}/{x}/{y}.png)" 
-                      value={newMapData.url} onChange={e => setNewMapData({...newMapData, url: e.target.value})}
-                      className="w-full p-2.5 bg-black border border-[#1e1e22] rounded-xl text-[11px] font-mono"
-                    />
-                    <button 
-                      onClick={addCustomMap}
-                      className="w-full py-2 bg-orange-500/10 border border-orange-500/20 text-orange-500 rounded-xl text-[10px] font-bold hover:bg-orange-500/20"
+                <div className="flex items-center gap-2">
+                  {tileHealth === 'auth_required' && (
+                    <button
+                      onClick={() => setSettingsOpen(true)}
+                      className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 rounded-lg text-[11px] font-bold cursor-pointer"
                     >
-                      ADD NEW PROVIDER
+                      {t.config}
                     </button>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {customMaps.map((cm, idx) => (
-                      <div key={idx} className="flex items-center gap-2 px-2 py-1 bg-white/5 rounded-lg border border-white/5">
-                        <span className="text-[9px] text-gray-400">{cm.name}</span>
-                        <button onClick={() => setCustomMaps(customMaps.filter((_, i) => i !== idx))} className="text-gray-600 hover:text-red-500 text-[10px]">&times;</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-gray-500 uppercase mb-3 block tracking-widest">Custom Font (OTF/TTF)</label>
-                  <button onClick={() => fontInputRef.current?.click()} className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl font-bold text-xs hover:bg-white/10">SELECT FONT FILE</button>
-                  <input ref={fontInputRef} type="file" className="hidden" accept=".ttf,.otf" onChange={handleFontUpload} />
+                  )}
+                  <button
+                    onClick={() => updateSettings({ activeProviderId: DEFAULT_BASE_MAP_ID })}
+                    className="px-2.5 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                  >
+                    {t.fallback_to_default}
+                  </button>
                 </div>
               </div>
-              <button onClick={() => setSettingsOpen(false)} className="w-full py-4 bg-orange-500 rounded-2xl font-black text-sm tracking-widest text-white shadow-xl shadow-orange-500/20">SAVE</button>
-            </motion.div>
+            )}
           </div>
+        )}
+
+        {/* Dynamic Time Controls for RainViewer Radar & NASA GIBS Date */}
+        <TimeOverlayControls
+          showRainViewer={needsRainViewer}
+          rainviewerMeta={rainviewerMeta}
+          rainviewerFrameIndex={rainviewerFrameIndex}
+          isRadarPlaying={isRadarPlaying}
+          onFrameIndexChange={setRainviewerFrameIndex}
+          onToggleRadarPlay={() => setIsRadarPlaying((p) => !p)}
+          onRefreshRainViewer={() => loadRainViewer(true)}
+          showGibsDate={needsGibsDate}
+          gibsDate={settings.gibsDate || 'default'}
+          onGibsDateChange={(d) => updateSettings({ gibsDate: d })}
+          isMobile={isMobile}
+        />
+
+        {/* Right Floating Map Controls & Global Map Catalog Explorer */}
+        <MapControls
+          isMobile={isMobile}
+          lang={settings.lang}
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
+          allProviders={allProviders}
+          activeProvider={activeProvider}
+          activeOverlays={settings.activeOverlays}
+          overlayErrors={overlayErrors}
+          favoriteMapIds={settings.favoriteMapIds}
+          recentMapIds={settings.recentMapIds}
+          apiKeys={settings.apiKeys}
+          onSelectProvider={handleSelectBaseMap}
+          onToggleOverlay={handleToggleOverlay}
+          onToggleOverlayVisible={handleToggleOverlayVisible}
+          onSetOverlayOpacity={handleSetOverlayOpacity}
+          onMoveOverlay={handleMoveOverlay}
+          onClearOverlays={handleClearOverlays}
+          onToggleFavoriteMap={handleToggleFavoriteMap}
+          onAddCustomMap={(entry) => setCustomMaps((prev) => [...prev, entry])}
+          mapOptions={settings.mapOptions}
+          onUpdateMapOptions={updateMapOptions}
+          onToggleDataset={toggleDatasetVisibility}
+          onZoomIn={() => mapRef.current?.zoomIn()}
+          onZoomOut={() => mapRef.current?.zoomOut()}
+          onFitPath={fitActivePath}
+          hasPath={Boolean(p1 && p2)}
+          onLocate={() => locateUser(false)}
+          isLocating={isLocating}
+          isTracking={isTrackingLocation}
+          onToggleTracking={toggleTracking}
+          onExportPng={handleExportPng}
+          isCapturing={isCapturing}
+          onOpenSettings={() => setSettingsOpen(true)}
+          t={t}
+        />
+
+        {/* Desktop Floating Telemetry HUD */}
+        {result && !isMobile && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[880] bg-[#111115]/92 backdrop-blur-2xl border border-white/12 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-5 whitespace-nowrap">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="w-1 h-8 bg-orange-500 rounded-full" />
+              <div>
+                <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
+                  {t.distance}
+                </p>
+                <p className="text-lg font-black text-white font-mono tabular-nums leading-tight">
+                  {formatDistanceValue(result.distanceKm, settings.distanceUnit, 2)}{' '}
+                  <span className="text-xs text-orange-400">
+                    {unitLabel(settings.distanceUnit)}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="h-7 w-px bg-white/10 shrink-0" />
+
+            <div className="shrink-0">
+              <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
+                {t.bearing}
+              </p>
+              <p className="text-lg font-black text-emerald-400 font-mono tabular-nums leading-tight">
+                {result.bearing.toFixed(1)}°{' '}
+                <span className="text-xs text-zinc-300">{bearingToCompass(result.bearing)}</span>
+              </p>
+            </div>
+
+            <div className="h-7 w-px bg-white/10 shrink-0" />
+
+            <div className="shrink-0">
+              <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
+                {t.back_bearing}
+              </p>
+              <p className="text-sm font-bold text-zinc-200 font-mono tabular-nums leading-tight mt-0.5">
+                {(
+                  result.backBearing ??
+                  calculateBackBearing(result.p1.lat, result.p1.lng, result.p2.lat, result.p2.lng)
+                ).toFixed(1)}
+                °
+              </p>
+            </div>
+
+            <div className="h-7 w-px bg-white/10 hidden xl:block shrink-0" />
+
+            <div className="hidden xl:block shrink-0">
+              <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
+                {t.qth_grid}
+              </p>
+              <p className="text-xs font-mono font-bold text-amber-300 mt-0.5">
+                {latLngToMaidenhead(result.p1.lat, result.p1.lng)} →{' '}
+                {latLngToMaidenhead(result.p2.lat, result.p2.lng)}
+              </p>
+            </div>
+
+            <button
+              onClick={() => setDxLogModalState({ open: true, prefillStation: null })}
+              className="ml-1 px-3.5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+              {t.log_dx_btn}
+            </button>
+          </div>
+        )}
+
+        {/* Station Inspector Drawer */}
+        <AnimatePresence>
+          {selectedStation && (
+            <StationInspector
+              station={selectedStation}
+              isFavorite={favoritesSet.has(selectedStation.id)}
+              onToggleFavorite={toggleFavorite}
+              onClose={() => setSelectedStation(null)}
+              onSetAsRx={handleStationAsRx}
+              onSetAsTx={handleStationAsTx}
+              onLogDx={(st) => setDxLogModalState({ open: true, prefillStation: st })}
+              onEditUserStation={(st) => {
+                const raw = stations.find((item) => item.id === st.rawUserStationId) || null;
+                if (raw) {
+                  setSaveModalTarget({ open: true, coords: raw.location, editing: raw });
+                }
+              }}
+              onDeleteUserStation={handleDeletePersonalStation}
+              onCopyCoords={(c) => copyToClipboard(formatCoords(c.lat, c.lng, 6))}
+              referencePoint={p1 || userLocation}
+              distanceUnit={settings.distanceUnit}
+              t={t}
+              isMobile={isMobile}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Mobile Slide-up Workspace Bottom Sheet */}
+      <AnimatePresence>
+        {isMobile && mobileSheetTab && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSheetTab(null)}
+              className="fixed inset-0 bg-black/55 z-[975]"
+            />
+            <motion.section
+              dir={isRtl ? 'rtl' : 'ltr'}
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              className="fixed inset-x-0 bottom-16 max-h-[72vh] bg-[#111115] border-t border-white/15 rounded-t-3xl z-[985] flex flex-col shadow-2xl select-text"
+            >
+              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <span className="text-xs font-black text-white uppercase tracking-wider">
+                  {mobileSheetTab === 'path'
+                    ? t.tab_dx_path
+                    : mobileSheetTab === 'stations'
+                      ? t.tab_stations
+                      : t.tab_dx_log}
+                </span>
+                <button
+                  onClick={() => setMobileSheetTab(null)}
+                  aria-label="Close panel"
+                  className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto ws-scroll p-4">
+                {renderPanelContent(mobileSheetTab)}
+              </div>
+            </motion.section>
+          </>
         )}
       </AnimatePresence>
 
-      {/* Save Modal */}
+      {/* Mobile Bottom Navigation Bar */}
+      {isMobile && (
+        <nav className="fixed inset-x-0 bottom-0 h-16 pb-safe bg-[#111115]/96 backdrop-blur-xl border-t border-white/10 z-[990] grid grid-cols-5 items-center px-1">
+          <button
+            onClick={() => setMobileSheetTab(null)}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-bold cursor-pointer',
+              mobileSheetTab === null ? 'text-orange-400' : 'text-zinc-500'
+            )}
+          >
+            <MapIcon className="w-4 h-4" />
+            <span>{t.tab_map}</span>
+          </button>
+
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = mobileSheetTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setMobileSheetTab(active ? null : tab.id)}
+                className={cn(
+                  'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-bold cursor-pointer',
+                  active ? 'text-orange-400' : 'text-zinc-500'
+                )}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="truncate max-w-[64px]">{tab.label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() => setSettingsOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-bold text-zinc-500 hover:text-zinc-200 cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
+            <span>{t.config}</span>
+          </button>
+        </nav>
+      )}
+
+      {/* Modals */}
       <AnimatePresence>
-        {isSaveModalOpen && (
-          <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setSaveModalOpen(false)} />
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="relative bg-[#121214] border border-[#1e1e22] rounded-3xl p-8 w-full max-w-sm space-y-6">
-              <h2 className="text-xl font-black text-white italic tracking-widest uppercase">{t.save_db}</h2>
-              <div className="space-y-4">
-                <input placeholder={t.station_name} value={newStationData.name} onChange={e => setNewStationData({...newStationData, name: e.target.value})} className="w-full p-3 bg-black border border-[#1e1e22] rounded-xl text-sm" />
-                <select value={newStationData.type} onChange={e => setNewStationData({...newStationData, type: e.target.value})} className="w-full p-3 bg-black border border-[#1e1e22] rounded-xl text-sm appearance-none">
-                  <option>Shortwave (SW)</option><option>Mediumwave (MW)</option><option>VHF/UHF</option>
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => setSaveModalOpen(false)} className="py-4 bg-white/5 rounded-2xl font-bold uppercase tracking-widest text-[10px] text-gray-500">{t.cancel}</button>
-                  <button onClick={() => confirmSaveToFavorites()} className="py-4 bg-orange-500 text-white font-black rounded-2xl shadow-lg uppercase tracking-widest text-[10px]">{t.confirm}</button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+        {isSettingsOpen && (
+          <SettingsModal
+            settings={settings}
+            onUpdateSettings={updateSettings}
+            customMaps={customMaps}
+            onAddCustomMap={(entry) => setCustomMaps((prev) => [...prev, entry])}
+            onRemoveCustomMap={(idx) => {
+              const removed = customMaps[idx];
+              setCustomMaps((prev) => prev.filter((_, i) => i !== idx));
+              if (removed?.id && settings.activeProviderId === removed.id) {
+                updateSettings({ activeProviderId: DEFAULT_BASE_MAP_ID });
+              }
+            }}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onClose={() => setSettingsOpen(false)}
+            t={t}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {saveModalTarget.open && (
+          <SaveStationModal
+            initialCoords={saveModalTarget.coords}
+            editingStation={saveModalTarget.editing}
+            onSave={handleSavePersonalStation}
+            onClose={() => setSaveModalTarget({ open: false, coords: null, editing: null })}
+            t={t}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {dxLogModalState.open && (
+          <DxLogModal
+            rxCoords={p1 || userLocation}
+            txCoords={p2}
+            rxLabel={p1Label}
+            txLabel={p2Label}
+            prefillStation={dxLogModalState.prefillStation}
+            distanceUnit={settings.distanceUnit}
+            onSave={handleSaveDxLog}
+            onClose={() => setDxLogModalState({ open: false, prefillStation: null })}
+            t={t}
+          />
         )}
       </AnimatePresence>
     </div>
   );
-}
-
-function MapEvents({ p1, p2, onP1Change, onP2Change, lineColor }: { p1: any, p2: any, onP1Change: any, onP2Change: any, lineColor: string }) {
-  useMapEvents({
-    click(e) {
-      const coords = { lat: e.latlng.lat, lng: e.latlng.lng };
-      if (!p1) onP1Change(coords);
-      else if (!p2) onP2Change(coords);
-      else {
-        onP1Change(coords);
-        onP2Change(null);
-      }
-    },
-  });
-  return null;
 }

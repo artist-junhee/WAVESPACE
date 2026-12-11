@@ -1,0 +1,161 @@
+import type { MapCategoryDefinition, MapCategoryId } from './tileMetadata';
+
+export const MAP_CATEGORIES: MapCategoryDefinition[] = [
+  {
+    id: 'base-maps',
+    labelKo: '기본 지도',
+    labelEn: 'Base Maps',
+    labelJa: '基本地図',
+    labelZhCn: '基础地图',
+    labelZhTw: '基礎地圖',
+    color: '#F27D26',
+    descriptionKo: '표준 도로·도시·국가 기본 배경지도',
+    descriptionEn: 'Standard street, city, and national base maps',
+  },
+  {
+    id: 'satellite-aerial',
+    labelKo: '위성·항공사진',
+    labelEn: 'Satellite & Aerial',
+    labelJa: '衛星・航空写真',
+    labelZhCn: '卫星与航拍',
+    labelZhTw: '衛星與航拍',
+    color: '#38BDF8',
+    descriptionKo: '고해상도 위성영상, 항공사진 및 하이브리드',
+    descriptionEn: 'High-resolution satellite, aerial orthoimagery, and hybrid layers',
+  },
+  {
+    id: 'terrain-topography',
+    labelKo: '지형·등고선',
+    labelEn: 'Terrain & Topo',
+    labelJa: '地形・等高線',
+    labelZhCn: '地形与等高线',
+    labelZhTw: '地形與等高線',
+    color: '#22C55E',
+    descriptionKo: '지형도, 등고선 및 색별 표고도',
+    descriptionEn: 'Topographic maps, contours, and elevation relief',
+  },
+  {
+    id: 'elevation-dem',
+    labelKo: '고도·DEM 데이터',
+    labelEn: 'Elevation & DEM',
+    labelJa: '標高・DEMデータ',
+    labelZhCn: '高程与DEM数据',
+    labelZhTw: '高程與DEM資料',
+    color: '#A855F7',
+    descriptionKo: '수치표고모델(DEM PNG/TXT) 전용 고도 타일',
+    descriptionEn: 'Digital Elevation Model (DEM PNG/TXT) elevation data tiles',
+  },
+  {
+    id: 'hillshade-slope',
+    labelKo: '음영기복·경사',
+    labelEn: 'Hillshade & Slope',
+    labelJa: '陰影起伏・傾斜',
+    labelZhCn: '山体阴影与坡度',
+    labelZhTw: '山體陰影與坡度',
+    color: '#F59E0B',
+    descriptionKo: '음영기복도, 경사도, 적색입체·아나글리프 지형 분석',
+    descriptionEn: 'Hillshade, slope maps, red relief, and stereoscopic terrain',
+  },
+  {
+    id: 'marine-ocean',
+    labelKo: '해양·수심',
+    labelEn: 'Marine & Ocean',
+    labelJa: '海洋・水深',
+    labelZhCn: '海洋与水深',
+    labelZhTw: '海洋與水深',
+    color: '#06B6D4',
+    descriptionKo: '해양 지형, 해상 표지(Seamark), 연안 및 호수 수심',
+    descriptionEn: 'Ocean bathymetry, nautical seamarks, and lake depth',
+  },
+  {
+    id: 'transport-road',
+    labelKo: '도로·교통',
+    labelEn: 'Transport & Road',
+    labelJa: '道路・交通',
+    labelZhCn: '道路与交通',
+    labelZhTw: '道路與交通',
+    color: '#FB923C',
+    descriptionKo: '대중교통 노선, 실시간 소통, 도로 오버레이',
+    descriptionEn: 'Transit networks, live traffic overlays, and road layers',
+  },
+  {
+    id: 'railway-transit',
+    labelKo: '철도',
+    labelEn: 'Railway',
+    labelJa: '鉄道',
+    labelZhCn: '铁路',
+    labelZhTw: '鐵路',
+    color: '#EC4899',
+    descriptionKo: '철도 선로, 신호체계, 최고속도 전문 레이어',
+    descriptionEn: 'Railway infrastructure, signals, and max speed overlays',
+  },
+  {
+    id: 'weather-radar',
+    labelKo: '기상·레이더',
+    labelEn: 'Weather & Radar',
+    labelJa: '気象・レーダー',
+    labelZhCn: '气象与雷达',
+    labelZhTw: '氣象與雷達',
+    color: '#60A5FA',
+    descriptionKo: '실시간 강수 레이더, 구름, 적설, 지표온도, 기상 오버레이',
+    descriptionEn: 'Live precipitation radar, clouds, snow cover, and meteorology',
+  },
+  {
+    id: 'geomagnetic-geoscience',
+    labelKo: '지자기·지구과학',
+    labelEn: 'Geomagnetic & Earth',
+    labelJa: '地磁気・地球科学',
+    labelZhCn: '地磁与地球科学',
+    labelZhTw: '地磁與地球科學',
+    color: '#818CF8',
+    descriptionKo: '자기 편각/복각/전자력, 활단층, 화산 및 지형분류',
+    descriptionEn: 'Geomagnetic declination/inclination, active faults, volcanoes',
+  },
+  {
+    id: 'historical-imagery',
+    labelKo: '역사·과거 영상',
+    labelEn: 'Historical Imagery',
+    labelJa: '歴史・過去写真',
+    labelZhCn: '历史与过去影像',
+    labelZhTw: '歷史與過去影像',
+    color: '#D97706',
+    descriptionKo: '1928~2020 연도별 과거 항공사진 및 역사 지도',
+    descriptionEn: 'Historical aerial photography (1928–2020) and vintage maps',
+  },
+  {
+    id: 'outdoor-cycling',
+    labelKo: '야외·자전거',
+    labelEn: 'Outdoor & Cycling',
+    labelJa: 'アウトドア・自転車',
+    labelZhCn: '户外与骑行',
+    labelZhTw: '戶外與騎行',
+    color: '#10B981',
+    descriptionKo: '자전거 도로, 등산로, 산악·아웃도어 전문 지도',
+    descriptionEn: 'Cycling routes, trails, and outdoor recreation maps',
+  },
+  {
+    id: 'custom-experimental',
+    labelKo: '사용자 지정·실험',
+    labelEn: 'Custom & Experimental',
+    labelJa: 'カスタム・実験',
+    labelZhCn: '自定义与实验',
+    labelZhTw: '自訂與實驗',
+    color: '#94A3B8',
+    descriptionKo: '직접 등록한 TMS/XYZ/WMTS 및 비공식·실험용 엔드포인트',
+    descriptionEn: 'User-defined tile URLs, unofficial endpoints, and experimental layers',
+  },
+];
+
+export const MAP_CATEGORY_BY_ID: Record<MapCategoryId, MapCategoryDefinition> = Object.fromEntries(
+  MAP_CATEGORIES.map((c) => [c.id, c])
+) as Record<MapCategoryId, MapCategoryDefinition>;
+
+export function getCategoryLabel(categoryId: MapCategoryId, lang: string): string {
+  const cat = MAP_CATEGORY_BY_ID[categoryId];
+  if (!cat) return categoryId;
+  if (lang === 'KR' || lang === 'KP') return cat.labelKo;
+  if (lang === 'JP') return cat.labelJa;
+  if (lang === 'CN') return cat.labelZhCn;
+  if (lang === 'TW') return cat.labelZhTw;
+  return cat.labelEn;
+}
