@@ -2,6 +2,11 @@ import { KR_STATIONS } from '@/src/kr_stations';
 import { KR_LOW_POWER_STATIONS } from '@/src/kr_low_power_stations';
 import { JP_STATIONS } from '@/src/jp_stations';
 import { SHORTWAVE_STATIONS } from '@/src/shortwave_stations';
+import { RU_STATIONS } from '@/src/ru_stations';
+import { KR_TRANSMITTERS } from '@/src/radio/krRadioData';
+import { JP_TRANSMITTERS } from '@/src/radio/jpRadioData';
+import { LEGACY_TRANSMITTER_BY_ID } from '@/src/radio/radioRegistry';
+import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import type { Coordinates, RadioStation, StationDataset, StationRecord } from '@/src/types';
 import { calculateDistance, isValidCoordinates } from '@/src/lib/utils';
 
@@ -9,6 +14,7 @@ const DATASET_COLORS: Record<StationDataset, string> = {
   kr: '#38BDF8',           // Sky blue — KR Main TX / Relay
   kr_low_power: '#A855F7', // Purple — KR Low Power / Community FM
   jp: '#FB7185',           // Rose — Japan Sites
+  ru: '#22C55E',           // Emerald — Russia Sites
   shortwave: '#F59E0B',    // Amber — Shortwave Transmitters
   personal: '#F27D26',     // Signal Orange — User Personal Stations
 };
@@ -27,6 +33,39 @@ export function getBandBadgeColor(bandType: string): string {
   return '#F27D26';
 }
 
+function summarizeBandType(freqs: RadioFrequency[], fallback: string): string {
+  if (!freqs || freqs.length === 0) return fallback;
+  const hasFm = freqs.some((f) => f.band === 'FM');
+  const hasAm = freqs.some((f) => f.band === 'AM' || f.band === 'MW');
+  if (hasFm && hasAm) return 'AM/FM';
+  if (hasAm) return 'AM/MW';
+  if (hasFm) return 'FM';
+  return fallback;
+}
+
+function summarizePrimaryFreq(freqs: RadioFrequency[]): string | undefined {
+  if (!freqs || freqs.length === 0) return undefined;
+  const first = formatFrequencyKhz(freqs[0].valueKhz, freqs[0].band);
+  return freqs.length === 1 ? first : `${first} (+${freqs.length - 1})`;
+}
+
+function extractCallsigns(freqs: RadioFrequency[]): string[] | undefined {
+  const set = new Set<string>();
+  for (const f of freqs) {
+    if (f.callsign) set.add(f.callsign);
+  }
+  return set.size > 0 ? Array.from(set) : undefined;
+}
+
+function extractConnectedStations(freqs: RadioFrequency[]): string[] | undefined {
+  const set = new Set<string>();
+  for (const f of freqs) {
+    if (f.stationName) set.add(f.stationName);
+    if (f.stationOriginalName) set.add(f.stationOriginalName);
+  }
+  return set.size > 0 ? Array.from(set) : undefined;
+}
+
 /**
  * Search-only alias normalization so users typing standard spellings (e.g. "후쿠오카")
  * still match preserved legacy records (e.g. "후국오카") without modifying source DBs.
@@ -40,67 +79,229 @@ function normalizeSearchText(text: string): string {
 }
 
 /**
- * Builds the unified, validated station catalog from all 4 untouched built-in DBs
- * plus user personal stations, computing subtle visual offsets ONLY for co-located markers
- * so overlapping sites remain individually selectable on the map.
+ * Builds the unified, validated station catalog from all 4 untouched legacy DBs
+ * + expanded KR/JP/RU relational transmitter databases + user personal stations,
+ * enriching matched legacy sites in-place (zero duplicate markers) and computing subtle
+ * visual offsets ONLY for co-located markers.
  */
 export function buildStationCatalog(personalStations: RadioStation[]): StationRecord[] {
   const rawRecords: Omit<StationRecord, 'displayLocation' | 'hasCoLocatedPeers' | 'coLocatedCount'>[] = [];
 
-  // 1. KR Main Stations (42)
+  // 1. Preserved Legacy KR Main Stations (42) — enriched in-place with Namu Wiki frequencies & addresses
   KR_STATIONS.forEach((s, idx) => {
     if (!isValidCoordinates(s.lat, s.lng)) return;
+    const legacyId = `kr:${idx}`;
+    const linked = LEGACY_TRANSMITTER_BY_ID.get(legacyId);
+    const freqs = linked?.frequencies;
     rawRecords.push({
-      id: `kr:${idx}`,
+      id: legacyId,
       dataset: 'kr',
       name: s.name,
       country: '대한민국 (KR)',
+      countryCode: 'KR',
+      originalName: s.name,
+      localizedName: s.name,
       region: s.region,
-      bandType: s.type,
-      sourceLabel: 'WAVESPACE KR DB (kr_stations.ts)',
+      subRegion: linked?.subRegion,
+      bandType: freqs && freqs.length > 0 ? summarizeBandType(freqs, s.type) : s.type,
+      frequency: freqs ? summarizePrimaryFreq(freqs) : undefined,
+      address: linked?.transmitterAddress,
+      transmitterLocality: linked?.transmitterLocality,
+      callsigns: freqs ? extractCallsigns(freqs) : undefined,
+      frequencies: freqs,
+      connectedStations: freqs ? extractConnectedStations(freqs) : undefined,
+      coordinateAccuracy: linked?.coordinateAccuracy || 'exact',
+      coordinateSource: linked?.coordinateSource || 'WAVESPACE Built-in KR DB',
+      verificationStatus: linked?.verificationStatus || 'verified',
+      sourceUrls: linked?.sourceUrls,
+      sourceLabel: linked
+        ? 'WAVESPACE KR DB + Namu Wiki (Cross-checked)'
+        : 'WAVESPACE KR DB (kr_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
   });
 
-  // 2. KR Low Power & Community FM Stations (38)
+  // 1b. Newly discovered KR transmitters from Namu Wiki (geocoded & not duplicating legacy IDs)
+  KR_TRANSMITTERS.forEach((tx) => {
+    if (tx.legacyId) return;
+    if (typeof tx.latitude !== 'number' || typeof tx.longitude !== 'number') return;
+    if (!isValidCoordinates(tx.latitude, tx.longitude)) return;
+    const dataset: StationDataset = tx.isLowPower ? 'kr_low_power' : 'kr';
+    const regionBucket = tx.isLowPower
+      ? tx.region === '수도권' || tx.region === '강원권'
+        ? 'Seoul, Gyeonggi & Gangwon'
+        : tx.region === '충청권'
+          ? 'Chungcheong & Sejong'
+          : tx.region === '경상권'
+            ? 'Gyeongsang'
+            : 'Jeolla & Jeju'
+      : tx.region;
+
+    rawRecords.push({
+      id: tx.id,
+      dataset,
+      name: tx.localizedName || tx.originalName,
+      country: '대한민국 (KR)',
+      countryCode: 'KR',
+      originalName: tx.originalName,
+      localizedName: tx.localizedName,
+      region: regionBucket,
+      subRegion: tx.subRegion,
+      bandType: summarizeBandType(tx.frequencies, tx.isLowPower ? 'LOW-POWER RELAY' : 'TX SITE'),
+      frequency: summarizePrimaryFreq(tx.frequencies),
+      address: tx.transmitterAddress,
+      transmitterLocality: tx.transmitterLocality,
+      callsigns: extractCallsigns(tx.frequencies),
+      frequencies: tx.frequencies,
+      connectedStations: extractConnectedStations(tx.frequencies),
+      coordinateAccuracy: tx.coordinateAccuracy,
+      coordinateSource: tx.coordinateSource,
+      verificationStatus: tx.verificationStatus,
+      sourceUrls: tx.sourceUrls,
+      sourceLabel: 'Namu Wiki KR Radio DB (Expanded)',
+      location: { lat: tx.latitude, lng: tx.longitude },
+      isUserStation: false,
+    });
+  });
+
+  // 2. Preserved Legacy KR Low Power & Community FM Stations (38)
   KR_LOW_POWER_STATIONS.forEach((s, idx) => {
     if (!isValidCoordinates(s.lat, s.lng)) return;
+    const legacyId = `krlp:${idx}`;
+    const linked = LEGACY_TRANSMITTER_BY_ID.get(legacyId);
+    const freqs = linked?.frequencies;
     const isRelay = s.name.includes('중계소') || s.region === 'AFN/Military Relay';
     rawRecords.push({
-      id: `krlp:${idx}`,
+      id: legacyId,
       dataset: 'kr_low_power',
       name: s.name,
       country: '대한민국 (KR)',
+      countryCode: 'KR',
+      originalName: s.name,
+      localizedName: s.name,
       region: s.region,
+      subRegion: linked?.subRegion,
       bandType: isRelay ? 'LOW-POWER RELAY' : 'COMMUNITY FM',
-      frequency: s.freq,
+      frequency: s.freq || (freqs ? summarizePrimaryFreq(freqs) : undefined),
       power: s.power,
-      address: s.address,
+      address: s.address || linked?.transmitterAddress,
+      transmitterLocality: linked?.transmitterLocality,
+      callsigns: freqs ? extractCallsigns(freqs) : undefined,
+      frequencies: freqs,
+      connectedStations: freqs ? extractConnectedStations(freqs) : undefined,
+      coordinateAccuracy: 'exact',
+      coordinateSource: 'WAVESPACE Built-in KR Low-Power DB',
+      verificationStatus: 'verified',
+      sourceUrls: linked?.sourceUrls,
       sourceLabel: 'WAVESPACE KR Low-Power DB (kr_low_power_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
   });
 
-  // 3. Japan Stations (65)
+  // 3. Preserved Legacy Japan Stations (65) — enriched in-place with Japanese original script & frequencies
   JP_STATIONS.forEach((s, idx) => {
     if (!isValidCoordinates(s.lat, s.lng)) return;
+    const legacyId = `jp:${idx}`;
+    const linked = LEGACY_TRANSMITTER_BY_ID.get(legacyId);
+    const freqs = linked?.frequencies;
     rawRecords.push({
-      id: `jp:${idx}`,
+      id: legacyId,
       dataset: 'jp',
       name: s.name,
       country: '일본 (JP)',
+      countryCode: 'JP',
+      originalName: linked?.originalName,
+      englishName: linked?.englishName,
+      localizedName: s.name.replace(/후국오카/g, '후쿠오카').replace(/후국쓰/g, '후쿠쓰'),
       region: s.region,
-      bandType: 'JP TX SITE',
-      address: s.address,
-      sourceLabel: 'WAVESPACE JP DB (jp_stations.ts)',
+      subRegion: linked?.subRegion,
+      bandType: freqs && freqs.length > 0 ? summarizeBandType(freqs, 'JP TX SITE') : 'JP TX SITE',
+      frequency: freqs ? summarizePrimaryFreq(freqs) : undefined,
+      address: linked?.transmitterAddress || s.address,
+      transmitterLocality: linked?.transmitterLocality,
+      callsigns: freqs ? extractCallsigns(freqs) : undefined,
+      frequencies: freqs,
+      connectedStations: freqs ? extractConnectedStations(freqs) : undefined,
+      coordinateAccuracy: linked?.coordinateAccuracy || 'exact',
+      coordinateSource: linked?.coordinateSource || 'WAVESPACE Built-in JP DB',
+      verificationStatus: linked?.verificationStatus || 'verified',
+      sourceUrls: linked?.sourceUrls,
+      sourceLabel: linked
+        ? 'WAVESPACE JP DB + Namu Wiki (Cross-checked)'
+        : 'WAVESPACE JP DB (jp_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
   });
 
-  // 4. Shortwave Transmitters (16)
+  // 3b. Newly discovered Japan transmitters from Namu Wiki (with Japanese original script)
+  JP_TRANSMITTERS.forEach((tx) => {
+    if (tx.legacyId) return;
+    if (typeof tx.latitude !== 'number' || typeof tx.longitude !== 'number') return;
+    if (!isValidCoordinates(tx.latitude, tx.longitude)) return;
+    rawRecords.push({
+      id: tx.id,
+      dataset: 'jp',
+      name: tx.localizedName || tx.originalName,
+      country: '일본 (JP)',
+      countryCode: 'JP',
+      originalName: tx.originalName,
+      englishName: tx.englishName,
+      localizedName: tx.localizedName,
+      region: tx.region,
+      subRegion: tx.subRegion,
+      bandType: summarizeBandType(tx.frequencies, 'JP TX SITE'),
+      frequency: summarizePrimaryFreq(tx.frequencies),
+      address: tx.transmitterAddress,
+      transmitterLocality: tx.transmitterLocality,
+      callsigns: extractCallsigns(tx.frequencies),
+      frequencies: tx.frequencies,
+      connectedStations: extractConnectedStations(tx.frequencies),
+      coordinateAccuracy: tx.coordinateAccuracy,
+      coordinateSource: tx.coordinateSource,
+      verificationStatus: tx.verificationStatus,
+      sourceUrls: tx.sourceUrls,
+      sourceLabel: 'Namu Wiki JP Radio DB (Expanded)',
+      location: { lat: tx.latitude, lng: tx.longitude },
+      isUserStation: false,
+    });
+  });
+
+  // 4. Russia Stations (42 Namu Wiki Far East sites + 2 Official RTRS National Hubs)
+  RU_STATIONS.forEach((s) => {
+    if (!isValidCoordinates(s.lat, s.lng)) return;
+    rawRecords.push({
+      id: s.id,
+      dataset: 'ru',
+      name: s.localizedName,
+      country: '러시아 (RU)',
+      countryCode: 'RU',
+      originalName: s.originalName,
+      englishName: s.englishName,
+      localizedName: s.localizedName,
+      region: s.region,
+      subRegion: s.subRegion,
+      bandType: summarizeBandType(s.frequencies, 'FM'),
+      frequency: summarizePrimaryFreq(s.frequencies),
+      address: s.transmitterAddress,
+      transmitterLocality: s.transmitterLocality,
+      frequencies: s.frequencies,
+      connectedStations: extractConnectedStations(s.frequencies),
+      coordinateAccuracy: s.coordinateAccuracy,
+      coordinateSource: s.coordinateSource,
+      verificationStatus: s.verificationStatus,
+      sourceUrls: s.sourceUrls,
+      sourceLabel: s.sourceUrls.some((u) => u.includes('rtrs.ru'))
+        ? 'RTRS Official Russia DB (ru_stations.ts)'
+        : 'Namu Wiki RU Radio DB (ru_stations.ts)',
+      location: { lat: s.lat, lng: s.lng },
+      isUserStation: false,
+    });
+  });
+
+  // 5. Preserved Legacy Shortwave Transmitters (16)
   SHORTWAVE_STATIONS.forEach((s, idx) => {
     if (!isValidCoordinates(s.lat, s.lng)) return;
     rawRecords.push({
@@ -112,13 +313,16 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       category: s.category,
       bandType: 'SW',
       address: s.address,
+      coordinateAccuracy: 'approximate',
+      coordinateSource: 'WAVESPACE Built-in Shortwave DB',
+      verificationStatus: 'verified',
       sourceLabel: 'WAVESPACE Shortwave DB (shortwave_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
   });
 
-  // 5. Personal User Stations
+  // 6. Personal User Stations
   personalStations.forEach((s) => {
     if (!isValidCoordinates(s.location.lat, s.location.lng)) return;
     rawRecords.push({
@@ -164,7 +368,6 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
 
     const posInBucket = bucket.indexOf(i);
     const angle = (2 * Math.PI * posInBucket) / count;
-    // Small ~0.0012° (~130m) visual spread so overlapping markers are individually clickable
     const spread = 0.0012;
     return {
       ...rec,
@@ -202,11 +405,17 @@ export function filterStations(
     }
 
     if (query.bandType && query.bandType !== 'all') {
-      if (st.bandType !== query.bandType) return false;
+      const target = query.bandType.toUpperCase();
+      const matchesDirect = st.bandType.toUpperCase() === target;
+      const matchesFreqs =
+        (target === 'FM' && st.frequencies?.some((f) => f.band === 'FM')) ||
+        ((target === 'AM/MW' || target === 'AM') &&
+          st.frequencies?.some((f) => f.band === 'AM' || f.band === 'MW'));
+      if (!matchesDirect && !matchesFreqs) return false;
     }
 
     if (query.country && query.country !== 'all') {
-      if (st.country !== query.country) return false;
+      if (st.country !== query.country && st.countryCode !== query.country) return false;
     }
 
     if (query.region && query.region !== 'all') {
@@ -214,16 +423,33 @@ export function filterStations(
     }
 
     if (normSearch) {
+      const freqTokens = st.frequencies
+        ? st.frequencies
+            .map((f) => {
+              const formatted = formatFrequencyKhz(f.valueKhz, f.band);
+              return `${formatted} ${f.valueKhz} ${f.band} ${f.stationName} ${f.stationOriginalName || ''} ${f.callsign || ''}`;
+            })
+            .join(' ')
+        : '';
+
       const haystack = normalizeSearchText(
         [
           st.name,
+          st.originalName || '',
+          st.englishName || '',
+          st.localizedName || '',
           st.country,
+          st.countryCode || '',
           st.region,
+          st.subRegion || '',
           st.bandType,
           st.frequency || '',
           st.power || '',
           st.address || '',
+          st.transmitterLocality || '',
           st.description || '',
+          st.callsigns?.join(' ') || '',
+          freqTokens,
         ].join(' ')
       );
       if (!haystack.includes(normSearch)) return false;
@@ -250,6 +476,7 @@ export function getCatalogSummary(catalog: StationRecord[]) {
     kr: catalog.filter((s) => s.dataset === 'kr').length,
     krLowPower: catalog.filter((s) => s.dataset === 'kr_low_power').length,
     jp: catalog.filter((s) => s.dataset === 'jp').length,
+    ru: catalog.filter((s) => s.dataset === 'ru').length,
     shortwave: catalog.filter((s) => s.dataset === 'shortwave').length,
     personal: catalog.filter((s) => s.dataset === 'personal').length,
     coLocatedCount: catalog.filter((s) => s.hasCoLocatedPeers).length,

@@ -7,6 +7,12 @@ import type {
   TileProtocol,
   ValidationStatus,
 } from '@/src/maps/registry/tileMetadata';
+import type {
+  CoordinateAccuracy,
+  CountryCode,
+  RadioFrequency,
+  VerificationStatus,
+} from '@/src/radio/stationTypes';
 
 export type {
   ActiveOverlayLayer,
@@ -60,21 +66,34 @@ export type DistanceUnit = 'km' | 'mi' | 'nm';
 
 export type MapClickMode = 'auto' | 'set_p1' | 'set_p2' | 'inspect';
 
-export type StationDataset = 'kr' | 'kr_low_power' | 'jp' | 'shortwave' | 'personal';
+export type StationDataset = 'kr' | 'kr_low_power' | 'jp' | 'ru' | 'shortwave' | 'personal';
 
 export interface StationRecord {
   id: string;
   dataset: StationDataset;
   name: string;
   country: string;
+  countryCode?: CountryCode;
+  originalName?: string;
+  englishName?: string;
+  localizedName?: string;
   region: string;
+  subRegion?: string;
   category?: 'domestic' | 'overseas';
   bandType: string;
   frequency?: string;
   power?: string;
   address?: string;
+  transmitterLocality?: string;
   description?: string;
   logoUrl?: string;
+  callsigns?: string[];
+  frequencies?: RadioFrequency[];
+  connectedStations?: string[];
+  coordinateAccuracy?: CoordinateAccuracy;
+  coordinateSource?: string;
+  verificationStatus?: VerificationStatus;
+  sourceUrls?: string[];
   sourceLabel: string;
   location: Coordinates;
   displayLocation: Coordinates;

@@ -1,18 +1,21 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   BookmarkPlus,
   Copy,
   Edit3,
+  ExternalLink,
   Info,
   MapPin,
   Radio,
+  ShieldCheck,
   Star,
   Target,
   Trash2,
   X,
 } from 'lucide-react';
 import type { Coordinates, DistanceUnit, StationRecord } from '@/src/types';
+import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import type { TranslationDict } from '@/src/i18n';
 import {
   bearingToCompass,
@@ -33,7 +36,7 @@ interface StationInspectorProps {
   onClose: () => void;
   onSetAsRx: (station: StationRecord) => void;
   onSetAsTx: (station: StationRecord) => void;
-  onLogDx: (station: StationRecord) => void;
+  onLogDx: (station: StationRecord, freq?: RadioFrequency) => void;
   onEditUserStation?: (station: StationRecord) => void;
   onDeleteUserStation?: (rawId: string) => void;
   onCopyCoords: (coords: Coordinates) => void;
@@ -59,6 +62,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   t,
   isMobile,
 }) => {
+  const [freqBandTab, setFreqBandTab] = useState<'ALL' | 'FM' | 'AM'>('ALL');
   const datasetColor = getDatasetColor(station.dataset);
   const qth = latLngToMaidenhead(station.location.lat, station.location.lng);
 
@@ -79,6 +83,58 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
       )
     : null;
 
+  const allFreqs = station.frequencies || [];
+  const fmCount = useMemo(() => allFreqs.filter((f) => f.band === 'FM').length, [allFreqs]);
+  const amCount = useMemo(
+    () => allFreqs.filter((f) => f.band === 'AM' || f.band === 'MW').length,
+    [allFreqs]
+  );
+
+  const shownFreqs = useMemo(() => {
+    if (freqBandTab === 'FM') return allFreqs.filter((f) => f.band === 'FM');
+    if (freqBandTab === 'AM') return allFreqs.filter((f) => f.band === 'AM' || f.band === 'MW');
+    return allFreqs;
+  }, [allFreqs, freqBandTab]);
+
+  const accuracyBadge = (() => {
+    switch (station.coordinateAccuracy) {
+      case 'exact':
+        return { label: t.accuracy_exact, cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+      case 'approximate':
+        return { label: t.accuracy_approximate, cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+      case 'regional':
+        return { label: t.accuracy_regional, cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      case 'unknown':
+        return { label: t.accuracy_unknown, cls: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30' };
+      default:
+        return null;
+    }
+  })();
+
+  const verificationBadge = (() => {
+    switch (station.verificationStatus) {
+      case 'verified':
+        return { label: t.ver_verified, cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+      case 'partially-verified':
+        return { label: t.ver_partial, cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+      case 'unverified':
+        return { label: t.ver_unverified, cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      default:
+        return null;
+    }
+  })();
+
+  const hasDistinctOriginal =
+    station.originalName &&
+    station.originalName.trim() !== '' &&
+    station.originalName.trim() !== station.name.trim();
+
+  const hasDistinctEnglish =
+    station.englishName &&
+    station.englishName.trim() !== '' &&
+    station.englishName.trim() !== station.name.trim() &&
+    station.englishName.trim() !== station.originalName?.trim();
+
   return (
     <motion.aside
       initial={isMobile ? { y: '100%' } : { x: 24, opacity: 0 }}
@@ -88,8 +144,8 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
       className={cn(
         'bg-[#111115]/96 backdrop-blur-2xl border border-white/12 shadow-2xl z-[980] flex flex-col overflow-hidden',
         isMobile
-          ? 'fixed inset-x-0 bottom-16 max-h-[60vh] rounded-t-3xl border-b-0'
-          : 'absolute top-4 right-16 w-80 max-h-[calc(100%-6.5rem)] rounded-2xl'
+          ? 'fixed inset-x-0 bottom-16 max-h-[68vh] rounded-t-3xl border-b-0'
+          : 'absolute top-4 right-16 w-[360px] max-h-[calc(100%-6.5rem)] rounded-2xl'
       )}
     >
       {/* Header */}
@@ -113,13 +169,28 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             <h3 className="text-sm font-bold text-white leading-snug break-words">
               {station.name}
             </h3>
-            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+            {hasDistinctOriginal && (
+              <p className="text-[11px] text-zinc-300 font-medium leading-snug mt-0.5 break-words">
+                {station.originalName}
+              </p>
+            )}
+            {hasDistinctEnglish && (
+              <p className="text-[10px] text-zinc-500 font-mono leading-snug break-words">
+                {station.englishName}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
               <span
                 className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
                 style={{ backgroundColor: `${datasetColor}22`, color: datasetColor }}
               >
                 {station.bandType}
               </span>
+              {allFreqs.length > 0 && (
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300">
+                  {allFreqs.length} {t.tx_channels}
+                </span>
+              )}
               <span className="text-[10px] text-zinc-400">{station.country}</span>
               <span className="text-[10px] text-zinc-500">· {station.region}</span>
             </div>
@@ -172,6 +243,34 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
+        {/* Verification & Coordinate Accuracy Metadata */}
+        {(accuracyBadge || verificationBadge) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {verificationBadge && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold',
+                  verificationBadge.cls
+                )}
+              >
+                <ShieldCheck className="w-3 h-3" />
+                {verificationBadge.label}
+              </span>
+            )}
+            {accuracyBadge && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold',
+                  accuracyBadge.cls
+                )}
+              >
+                <MapPin className="w-3 h-3" />
+                {accuracyBadge.label}
+              </span>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
             <div className="text-[10px] text-zinc-500 uppercase">WGS-84</div>
@@ -185,7 +284,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         </div>
 
-        {(station.frequency || station.power) && (
+        {(station.frequency || station.power) && allFreqs.length === 0 && (
           <div className="grid grid-cols-2 gap-2">
             {station.frequency && (
               <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
@@ -209,6 +308,113 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
+        {station.transmitterLocality && station.transmitterLocality !== station.address && (
+          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
+            <div className="text-[10px] text-zinc-500">{t.tx_locality}</div>
+            <div className="text-zinc-300 mt-0.5 leading-relaxed">
+              {station.transmitterLocality}
+            </div>
+          </div>
+        )}
+
+        {station.callsigns && station.callsigns.length > 0 && (
+          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
+            <div className="text-[10px] text-zinc-500 mb-1">{t.callsign_label}</div>
+            <div className="flex flex-wrap gap-1">
+              {station.callsigns.slice(0, 12).map((cs) => (
+                <span
+                  key={cs}
+                  className="px-1.5 py-0.5 rounded bg-white/8 text-[10px] font-mono text-zinc-200"
+                >
+                  {cs}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Full Per-Transmitter Normalized Frequency Schedule */}
+        {allFreqs.length > 0 && (
+          <div className="bg-black/45 border border-white/8 rounded-xl overflow-hidden">
+            <div className="px-2.5 py-2 border-b border-white/8 flex items-center justify-between gap-2 bg-white/[0.02]">
+              <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">
+                {t.tx_frequencies} ({allFreqs.length})
+              </span>
+              {fmCount > 0 && amCount > 0 && (
+                <div className="flex items-center gap-1">
+                  {(['ALL', 'FM', 'AM'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setFreqBandTab(tab)}
+                      className={cn(
+                        'px-1.5 py-0.5 rounded text-[9px] font-mono font-bold cursor-pointer',
+                        freqBandTab === tab
+                          ? 'bg-orange-500 text-white'
+                          : 'bg-white/6 text-zinc-400 hover:text-white'
+                      )}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="divide-y divide-white/6 max-h-56 overflow-y-auto ws-scroll">
+              {shownFreqs.map((f) => (
+                <div
+                  key={f.id}
+                  className="px-2.5 py-2 hover:bg-white/[0.04] transition-colors flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={cn(
+                          'text-[9px] font-mono font-bold px-1 py-0.2 rounded',
+                          f.band === 'FM'
+                            ? 'bg-purple-500/20 text-purple-300'
+                            : 'bg-sky-500/20 text-sky-300'
+                        )}
+                      >
+                        {f.band}
+                      </span>
+                      <span className="font-mono font-black text-amber-300 text-[11px] tabular-nums">
+                        {formatFrequencyKhz(f.valueKhz, f.band)}
+                      </span>
+                      {f.powerDisplay && (
+                        <span className="text-[9px] font-mono text-zinc-400">
+                          {f.powerDisplay}
+                        </span>
+                      )}
+                      {f.callsign && (
+                        <span className="text-[9px] font-mono text-emerald-400/90">
+                          {f.callsign}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-zinc-100 font-medium truncate mt-0.5">
+                      {f.stationName}
+                    </div>
+                    {f.stationOriginalName && f.stationOriginalName !== f.stationName && (
+                      <div className="text-[10px] text-zinc-500 truncate">
+                        {f.stationOriginalName}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => onLogDx(station, f)}
+                    title={`${t.log_dx_btn}: ${formatFrequencyKhz(f.valueKhz, f.band)}`}
+                    className="px-2 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/30 border border-orange-500/30 text-orange-300 text-[10px] font-bold shrink-0 cursor-pointer"
+                  >
+                    {t.log_this_freq}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {station.description && (
           <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
             <div className="text-[10px] text-zinc-500">{t.notes_label}</div>
@@ -225,9 +431,42 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
-        <div className="text-[10px] text-zinc-500 px-1 flex items-center justify-between gap-2">
-          <span>{t.source_label}</span>
-          <span className="font-mono text-zinc-400 truncate">{station.sourceLabel}</span>
+        {/* Source Attribution & Clickable Reference Links */}
+        <div className="p-2.5 bg-black/30 border border-white/5 rounded-xl space-y-1">
+          <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+            <span>{t.source_label}</span>
+            <span className="font-mono text-zinc-400 truncate">{station.sourceLabel}</span>
+          </div>
+          {station.coordinateSource && (
+            <div className="text-[10px] text-zinc-500 font-mono truncate">
+              Coord: {station.coordinateSource}
+            </div>
+          )}
+          {station.sourceUrls && station.sourceUrls.some((u) => u.startsWith('http')) && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {station.sourceUrls
+                .filter((u) => u.startsWith('http'))
+                .map((url) => {
+                  const label = url.includes('namu.wiki')
+                    ? 'Namu Wiki'
+                    : url.includes('rtrs.ru')
+                      ? 'RTRS Official'
+                      : 'Reference';
+                  return (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-sky-400 hover:text-sky-300 underline"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      {label}
+                    </a>
+                  );
+                })}
+            </div>
+          )}
         </div>
       </div>
 

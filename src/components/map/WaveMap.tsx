@@ -383,8 +383,14 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
                         />
                         <span className="font-bold text-white">{st.name}</span>
                       </div>
+                      {st.originalName && st.originalName !== st.name && (
+                        <div className="text-[10px] text-zinc-300">{st.originalName}</div>
+                      )}
                       <div className="text-[10px] text-zinc-400 font-mono">
                         {st.bandType}
+                        {st.frequencies && st.frequencies.length > 0
+                          ? ` · ${st.frequencies.length} ${t.tx_channels}`
+                          : ''}
                         {st.frequency ? ` · ${st.frequency}` : ''}
                         {st.power ? ` · ${st.power}` : ''}
                       </div>

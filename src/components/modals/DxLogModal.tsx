@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import type { Coordinates, DistanceUnit, DxReceptionLog, StationRecord } from '@/src/types';
+import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import type { TranslationDict } from '@/src/i18n';
 import {
   bearingToCompass,
@@ -19,6 +20,7 @@ interface DxLogModalProps {
   rxLabel?: string;
   txLabel?: string;
   prefillStation?: StationRecord | null;
+  prefillFrequency?: RadioFrequency | null;
   distanceUnit: DistanceUnit;
   onSave: (log: Omit<DxReceptionLog, 'id' | 'createdAt'>) => void;
   onClose: () => void;
@@ -31,6 +33,7 @@ export const DxLogModal: React.FC<DxLogModalProps> = ({
   rxLabel,
   txLabel,
   prefillStation,
+  prefillFrequency,
   distanceUnit,
   onSave,
   onClose,
@@ -40,16 +43,22 @@ export const DxLogModal: React.FC<DxLogModalProps> = ({
   const defaultRx = rxCoords || { lat: 37.5665, lng: 126.978 };
 
   const [stationName, setStationName] = useState(
-    prefillStation?.name || txLabel || ''
+    prefillFrequency
+      ? `${prefillFrequency.stationName}${prefillStation ? ` (${prefillStation.name})` : ''}`
+      : prefillStation?.name || txLabel || ''
   );
-  const [frequency, setFrequency] = useState(prefillStation?.frequency || '');
-  const [mode, setMode] = useState(
-    prefillStation?.bandType?.includes('SW')
-      ? 'SW'
-      : prefillStation?.bandType?.includes('AM') || prefillStation?.bandType?.includes('MW')
-        ? 'AM/MW'
-        : 'FM'
+  const [frequency, setFrequency] = useState(
+    prefillFrequency
+      ? formatFrequencyKhz(prefillFrequency.valueKhz, prefillFrequency.band)
+      : prefillStation?.frequency || ''
   );
+  const [mode, setMode] = useState(() => {
+    const band = prefillFrequency?.band || prefillStation?.bandType || '';
+    if (band.includes('SW')) return 'SW';
+    if (band.includes('AM') || band.includes('MW')) return 'AM/MW';
+    if (band.includes('LW')) return 'LW';
+    return 'FM';
+  });
   const [receivedAt, setReceivedAt] = useState(() => {
     const now = new Date();
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);

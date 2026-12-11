@@ -34,6 +34,7 @@ export interface TranslationDict {
   global_maps: string;
   db_shortwave: string;
   jp_db: string;
+  ru_db: string;
   db_low_power: string;
   export: string;
 
@@ -153,6 +154,22 @@ export interface TranslationDict {
   export_cors_notice: string;
   export_success: string;
   clear_all: string;
+  tx_frequencies: string;
+  tx_channels: string;
+  tx_locality: string;
+  coord_accuracy_label: string;
+  ver_status_label: string;
+  callsign_label: string;
+  log_this_freq: string;
+  source_links: string;
+  connected_stations_label: string;
+  accuracy_exact: string;
+  accuracy_approximate: string;
+  accuracy_regional: string;
+  accuracy_unknown: string;
+  ver_verified: string;
+  ver_partial: string;
+  ver_unverified: string;
 }
 
 const EN_BASE: TranslationDict = {
@@ -190,6 +207,7 @@ const EN_BASE: TranslationDict = {
   global_maps: 'Global Maps',
   db_shortwave: 'Shortwave',
   jp_db: 'Japan',
+  ru_db: 'Russia',
   db_low_power: 'Low Power & Relay',
   export: 'Export Map',
 
@@ -308,6 +326,22 @@ const EN_BASE: TranslationDict = {
   export_cors_notice: 'Map tiles blocked by provider CORS — exported with telemetry grid overlay.',
   export_success: 'Map PNG captured and downloaded.',
   clear_all: 'Clear',
+  tx_frequencies: 'Transmitter Frequencies',
+  tx_channels: 'ch',
+  tx_locality: 'Transmitter Locality',
+  coord_accuracy_label: 'Coord Accuracy',
+  ver_status_label: 'Verification',
+  callsign_label: 'Callsign',
+  log_this_freq: 'Log',
+  source_links: 'Reference Sources',
+  connected_stations_label: 'Connected Broadcasters',
+  accuracy_exact: 'Exact Site',
+  accuracy_approximate: 'Approx. Locality',
+  accuracy_regional: 'Regional / City',
+  accuracy_unknown: 'Unknown',
+  ver_verified: 'Verified',
+  ver_partial: 'Partially Verified',
+  ver_unverified: 'Unverified',
 };
 
 const KR_FULL: TranslationDict = {
@@ -346,6 +380,7 @@ const KR_FULL: TranslationDict = {
   global_maps: '해외 지도',
   db_shortwave: '단파',
   jp_db: '일본',
+  ru_db: '러시아',
   db_low_power: '소출력 & 중계소',
   export: '지도 캡처',
 
@@ -464,6 +499,22 @@ const KR_FULL: TranslationDict = {
   export_cors_notice: '일부 지도 타일은 보안(CORS) 정책으로 제외되어 좌표 격자 오버레이로 저장되었습니다.',
   export_success: '지도 PNG 이미지가 저장되었습니다.',
   clear_all: '전체 삭제',
+  tx_frequencies: '송출 주파수 목록',
+  tx_channels: '채널',
+  tx_locality: '송신소 소재 지역',
+  coord_accuracy_label: '좌표 정확도',
+  ver_status_label: '검증 상태',
+  callsign_label: '호출부호',
+  log_this_freq: '기록',
+  source_links: '자료 출처',
+  connected_stations_label: '연결 방송국',
+  accuracy_exact: '정확 (송신시설)',
+  accuracy_approximate: '추정 (읍면동/산악)',
+  accuracy_regional: '광역 (도시 중심)',
+  accuracy_unknown: '미확인',
+  ver_verified: '검증됨',
+  ver_partial: '부분 검증',
+  ver_unverified: '미검증',
 };
 
 const KP_PARTIAL: Partial<TranslationDict> = {
@@ -501,6 +552,7 @@ const KP_PARTIAL: Partial<TranslationDict> = {
   global_maps: '해외 지도',
   db_shortwave: '단파방송',
   jp_db: '열도 (일본)',
+  ru_db: '로씨야',
   db_low_power: '소출력 & 중계소',
   tab_dx_path: '전파경로',
   tab_stations: '방송소기지',
@@ -553,6 +605,7 @@ const JP_PARTIAL: Partial<TranslationDict> = {
   global_maps: '海外地図',
   db_shortwave: '短波',
   jp_db: '日本',
+  ru_db: 'ロシア',
   db_low_power: '小出力 & 中継局',
   export: '地図を保存',
   tab_dx_path: 'DX経路',
@@ -631,6 +684,22 @@ const JP_PARTIAL: Partial<TranslationDict> = {
   frequency_label: '周波数',
   power_label: '送信出力',
   notes_label: '説明 / メモ',
+  tx_frequencies: '送信周波数一覧',
+  tx_channels: 'ch',
+  tx_locality: '送信所所在地',
+  coord_accuracy_label: '座標精度',
+  ver_status_label: '検証状態',
+  callsign_label: '呼出符号',
+  log_this_freq: '記録',
+  source_links: '出典リンク',
+  connected_stations_label: '接続放送局',
+  accuracy_exact: '正確 (送信所)',
+  accuracy_approximate: '推定 (地区)',
+  accuracy_regional: '広域 (都市)',
+  accuracy_unknown: '未確認',
+  ver_verified: '検証済',
+  ver_partial: '一部検証',
+  ver_unverified: '未検証',
 };
 
 const CN_PARTIAL: Partial<TranslationDict> = {
@@ -668,6 +737,7 @@ const CN_PARTIAL: Partial<TranslationDict> = {
   global_maps: '全球地图',
   db_shortwave: '短波',
   jp_db: '日本',
+  ru_db: '俄罗斯',
   db_low_power: '小功率与中继台',
   tab_dx_path: 'DX 路径',
   tab_stations: '电台库',
@@ -735,6 +805,7 @@ const TW_PARTIAL: Partial<TranslationDict> = {
   global_maps: '全球地圖',
   db_shortwave: '短波',
   jp_db: '日本',
+  ru_db: '俄羅斯',
   db_low_power: '小功率與中繼台',
   tab_dx_path: 'DX 路徑',
   tab_stations: '電台庫',
@@ -935,6 +1006,7 @@ const RAW_OVERRIDES: Record<string, Partial<TranslationDict>> = {
     recent_history: 'История',
     kr_db: 'Южная Корея',
     jp_db: 'Япония',
+    ru_db: 'Россия',
     db_shortwave: 'КВ (SW)',
     config: 'Настройки',
     sync: 'Синхронизация',
@@ -948,6 +1020,22 @@ const RAW_OVERRIDES: Record<string, Partial<TranslationDict>> = {
     tab_stations: 'Станции',
     tab_dx_log: 'Журнал DX',
     tab_map: 'Карта',
+    tx_frequencies: 'Частоты передатчика',
+    tx_channels: 'кан.',
+    tx_locality: 'Регион передатчика',
+    coord_accuracy_label: 'Точность коорд.',
+    ver_status_label: 'Статус проверки',
+    callsign_label: 'Позывной',
+    log_this_freq: 'В лог',
+    source_links: 'Источники',
+    connected_stations_label: 'Связанные станции',
+    accuracy_exact: 'Точные (объект)',
+    accuracy_approximate: 'Приблизительно',
+    accuracy_regional: 'Город / Регион',
+    accuracy_unknown: 'Неизвестно',
+    ver_verified: 'Проверено',
+    ver_partial: 'Частично',
+    ver_unverified: 'Не проверено',
   },
   ID: {
     title: 'WAVESPACE',

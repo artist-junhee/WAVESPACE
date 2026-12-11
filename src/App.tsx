@@ -32,6 +32,7 @@ import {
   latLngToMaidenhead,
   unitLabel,
 } from '@/src/lib/utils';
+import type { RadioFrequency } from '@/src/radio/stationTypes';
 import type {
   CalculationResult,
   Coordinates,
@@ -135,7 +136,8 @@ export default function App() {
   const [dxLogModalState, setDxLogModalState] = useState<{
     open: boolean;
     prefillStation: StationRecord | null;
-  }>({ open: false, prefillStation: null });
+    prefillFrequency?: RadioFrequency | null;
+  }>({ open: false, prefillStation: null, prefillFrequency: null });
 
   const [searchingTarget, setSearchingTarget] = useState<'p1' | 'p2' | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -1341,7 +1343,13 @@ export default function App() {
               onClose={() => setSelectedStation(null)}
               onSetAsRx={handleStationAsRx}
               onSetAsTx={handleStationAsTx}
-              onLogDx={(st) => setDxLogModalState({ open: true, prefillStation: st })}
+              onLogDx={(st, freq) =>
+                setDxLogModalState({
+                  open: true,
+                  prefillStation: st,
+                  prefillFrequency: freq || null,
+                })
+              }
               onEditUserStation={(st) => {
                 const raw = stations.find((item) => item.id === st.rawUserStationId) || null;
                 if (raw) {
@@ -1487,9 +1495,12 @@ export default function App() {
             rxLabel={p1Label}
             txLabel={p2Label}
             prefillStation={dxLogModalState.prefillStation}
+            prefillFrequency={dxLogModalState.prefillFrequency}
             distanceUnit={settings.distanceUnit}
             onSave={handleSaveDxLog}
-            onClose={() => setDxLogModalState({ open: false, prefillStation: null })}
+            onClose={() =>
+              setDxLogModalState({ open: false, prefillStation: null, prefillFrequency: null })
+            }
             t={t}
           />
         )}

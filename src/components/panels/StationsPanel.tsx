@@ -60,6 +60,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
   const [openKrRegion, setOpenKrRegion] = useState<string | null>('수도권');
   const [openLowPowerSub, setOpenLowPowerSub] = useState<string | null>('Seoul, Gyeonggi & Gangwon');
   const [openJpRegion, setOpenJpRegion] = useState<string | null>('Hokkaido');
+  const [openRuRegion, setOpenRuRegion] = useState<string | null>('프리모리예 지방(연해주)');
   const [openSwCategory, setOpenSwCategory] = useState<string | null>('domestic');
 
   const counts = useMemo(
@@ -70,6 +71,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
       kr: catalog.filter((s) => s.dataset === 'kr').length,
       kr_low_power: catalog.filter((s) => s.dataset === 'kr_low_power').length,
       jp: catalog.filter((s) => s.dataset === 'jp').length,
+      ru: catalog.filter((s) => s.dataset === 'ru').length,
       shortwave: catalog.filter((s) => s.dataset === 'shortwave').length,
     }),
     [catalog, favoritesSet]
@@ -111,6 +113,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
     { id: 'kr', label: t.kr_db, count: counts.kr, color: 'text-sky-300 bg-sky-500/15' },
     { id: 'kr_low_power', label: t.db_low_power, count: counts.kr_low_power, color: 'text-purple-300 bg-purple-500/15' },
     { id: 'jp', label: t.jp_db, count: counts.jp, color: 'text-rose-300 bg-rose-500/15' },
+    { id: 'ru', label: t.ru_db, count: counts.ru, color: 'text-emerald-300 bg-emerald-500/15' },
     { id: 'shortwave', label: t.db_shortwave, count: counts.shortwave, color: 'text-amber-300 bg-amber-500/15' },
   ];
 
@@ -144,10 +147,18 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
               />
               <p className="text-xs font-bold text-white truncate">{st.name}</p>
             </div>
+            {st.originalName && st.originalName !== st.name && (
+              <p className="text-[10px] text-zinc-400 truncate mt-0.5">{st.originalName}</p>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 mt-1">
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/6 text-zinc-300">
                 {st.bandType}
               </span>
+              {st.frequencies && st.frequencies.length > 0 && (
+                <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300">
+                  {st.frequencies.length} {t.tx_channels}
+                </span>
+              )}
               {st.frequency && (
                 <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">
                   {st.frequency}
@@ -164,8 +175,10 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                 </span>
               )}
             </div>
-            {st.address && (
-              <p className="text-[10px] text-zinc-500 truncate mt-1">{st.address}</p>
+            {(st.address || st.transmitterLocality) && (
+              <p className="text-[10px] text-zinc-500 truncate mt-1">
+                {st.address || st.transmitterLocality}
+              </p>
             )}
           </div>
 
@@ -228,7 +241,27 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
     'AFN/Military Relay',
   ];
 
-  const jpRegions = ['Hokkaido', 'Kanto & Chubu', 'Kinki & Kyushu', 'Islands'];
+  const jpRegions = ['Hokkaido', 'Tohoku', 'Kanto & Chubu', 'Kinki & Kyushu', 'Islands'];
+
+  const ruRegions = useMemo(() => {
+    const order = [
+      '프리모리예 지방(연해주)',
+      '하바롭스크 지방',
+      '사할린주',
+      '아무르주',
+      '유대인 자치주',
+      '자바이칼 지방',
+      '중앙 연방관구 (모스크바 · 공식 RTRS)',
+      '북서 연방관구 (상트페테르부르크 · 공식 RTRS)',
+    ];
+    const present = new Set(
+      catalog.filter((s) => s.dataset === 'ru').map((s) => s.region)
+    );
+    return [
+      ...order.filter((r) => present.has(r)),
+      ...Array.from(present).filter((r) => !order.includes(r)),
+    ];
+  }, [catalog]);
 
   return (
     <div className="space-y-3.5">
@@ -426,6 +459,44 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                     className={cn(
                       'w-3.5 h-3.5 text-zinc-500 transition-transform',
                       isOpen && 'rotate-45 text-rose-400'
+                    )}
+                  />
+                </button>
+                <AnimatePresence>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      className="overflow-hidden pl-1.5 space-y-1.5"
+                    >
+                      {list.map(renderStationCard)}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+        </div>
+      ) : activeTab === 'ru' ? (
+        <div className="space-y-2">
+          {ruRegions.map((reg) => {
+            const list = filtered.filter((s) => s.region === reg);
+            const isOpen = openRuRegion === reg;
+            return (
+              <div key={reg} className="space-y-1.5">
+                <button
+                  onClick={() => setOpenRuRegion(isOpen ? null : reg)}
+                  className="w-full px-3 py-2 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14] border border-emerald-500/20 rounded-xl flex items-center justify-between cursor-pointer"
+                >
+                  <span className="text-xs font-bold text-emerald-300 text-left">
+                    {reg}{' '}
+                    <span className="text-[10px] font-mono opacity-75">({list.length})</span>
+                  </span>
+                  <Plus
+                    className={cn(
+                      'w-3.5 h-3.5 text-emerald-400 transition-transform shrink-0',
+                      isOpen && 'rotate-45'
                     )}
                   />
                 </button>

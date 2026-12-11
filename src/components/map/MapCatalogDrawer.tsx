@@ -81,6 +81,7 @@ const DATASET_META: { id: StationDataset; color: string; labelKey: keyof Transla
   { id: 'kr', color: '#38BDF8', labelKey: 'kr_db' },
   { id: 'kr_low_power', color: '#A855F7', labelKey: 'db_low_power' },
   { id: 'jp', color: '#FB7185', labelKey: 'jp_db' },
+  { id: 'ru', color: '#22C55E', labelKey: 'ru_db' },
   { id: 'shortwave', color: '#F59E0B', labelKey: 'db_shortwave' },
   { id: 'personal', color: '#F27D26', labelKey: 'personal_db' },
 ];
