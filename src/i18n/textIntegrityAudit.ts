@@ -1,4 +1,5 @@
 import { TRANSLATIONS } from '@/src/i18n';
+import { KP_FULL, KP_OFFICIAL_GUIDE_SECTIONS } from '@/src/i18n/kpCultural';
 import { ALL_BROADCAST_STATIONS, ALL_TRANSMITTERS } from '@/src/radio/radioRegistry';
 import { MAP_CATEGORIES } from '@/src/maps/registry/mapCategories';
 import { BUILTIN_MAP_PROVIDERS } from '@/src/maps/registry/mapRegistry';
@@ -217,8 +218,10 @@ export function runTextIntegrityAudit(): TextIntegrityReport {
 
   // 4. Audit Map Categories & Map Providers
   for (const cat of MAP_CATEGORIES) {
-    checkedStrings += 5;
+    checkedStrings += 7;
     checkString(cat.labelKo, `mapCategory.${cat.id}.ko`, findings);
+    checkString(cat.labelKp, `mapCategory.${cat.id}.kp`, findings);
+    checkString(cat.descriptionKp, `mapCategory.${cat.id}.descKp`, findings);
     checkString(cat.labelEn, `mapCategory.${cat.id}.en`, findings);
     checkString(cat.labelJa, `mapCategory.${cat.id}.ja`, findings);
     checkString(cat.labelZhCn, `mapCategory.${cat.id}.zhCN`, findings, { checkScript: 'zhCN' });
@@ -300,6 +303,56 @@ export function runTextIntegrityAudit(): TextIntegrityReport {
         checkedStrings++;
         checkString(fq.stationOriginalName, `supplementalFreq.${txId}.${fq.id}.originalName`, findings);
       }
+    }
+  }
+
+  // 7. Audit Independent DPRK Cultural Korean (KP) Orthography & Completeness
+  const KP_SK_LEAK_RE = /되었습니다|됐습니다|데이터베이스|오류|업데이트|프로그램|다운로드|업로드|클립보드|레이더|홈페이지|괴뢰|앞잡이|하세요/;
+  const kpKeys = Object.keys(KP_FULL) as Array<keyof typeof enDict>;
+  for (const key of enKeys) {
+    const val = KP_FULL[key];
+    checkedStrings++;
+    if (!val || typeof val !== 'string' || val.trim() === '') {
+      findings.push({
+        severity: 'error',
+        category: 'missing_translation',
+        location: `kpCultural.${key}`,
+        sample: '',
+        message: `Missing independent KP translation for '${key}'`,
+      });
+      continue;
+    }
+    if (KP_SK_LEAK_RE.test(val)) {
+      findings.push({
+        severity: 'error',
+        category: 'known_typo',
+        location: `kpCultural.${key}`,
+        sample: val.slice(0, 80),
+        message: `Non-DPRK South Korean / meme phrasing detected in KP string '${key}'`,
+      });
+    }
+  }
+  if (kpKeys.length < enKeys.length) {
+    findings.push({
+      severity: 'error',
+      category: 'missing_translation',
+      location: 'kpCultural',
+      sample: `${kpKeys.length}/${enKeys.length}`,
+      message: 'KP_FULL does not independently cover all TranslationDict keys',
+    });
+  }
+  for (const sec of KP_OFFICIAL_GUIDE_SECTIONS) {
+    checkedStrings += 2;
+    checkString(sec.title, `kpGuide.${sec.id}.title`, findings);
+    checkString(sec.body, `kpGuide.${sec.id}.body`, findings);
+    if (KP_SK_LEAK_RE.test(`${sec.title} ${sec.body}`)) {
+      findings.push({
+        severity: 'error',
+        category: 'known_typo',
+        location: `kpGuide.${sec.id}`,
+        sample: sec.body.slice(0, 80),
+        message: `Non-DPRK phrasing detected in KP guide section '${sec.id}'`,
+      });
     }
   }
 

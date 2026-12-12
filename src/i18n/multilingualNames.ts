@@ -116,6 +116,102 @@ export function inferCountryCode(countryLabel: string, explicit?: CountryCode | 
   return explicit;
 }
 
+/**
+ * Authentic DPRK geographic country orthography (조선말대사전 / DPRK official atlas spellings).
+ * Applied strictly when lang === 'KP'; never alters South Korean (KR) or other locales.
+ */
+const KP_COUNTRY_NAMES: Record<string, string> = {
+  KR: '한국',
+  JP: '일본',
+  RU: '로씨야',
+  TW: '대만',
+  CN: '중국',
+  UZ: '우즈베끼스딴',
+  GB: '영국',
+  FR: '프랑스',
+  US: '미국',
+  DE: '도이췰란드',
+  AT: '오스트리아',
+  CH: '스위스',
+  IT: '이딸리아',
+  ES: '에스빠냐',
+  NL: '네데를란드',
+  BE: '벨기끄',
+  DK: '단마르크',
+  SE: '스웨리예',
+  NO: '노르웨이',
+  FI: '핀란드',
+  PL: '뽈스까',
+  CZ: '체스꼬',
+  RO: '로므니아',
+  HU: '웽그리아',
+  UA: '우크라이나',
+  LU: '룩셈부르그',
+  IE: '아일랜드',
+  IS: '이슬란드',
+  BG: '벌가리아',
+  GR: '그리스',
+  HR: '크로아찌아',
+  SK: '슬로벤스꼬',
+  SI: '슬로베니아',
+  PT: '뽀르뚜갈',
+  RS: '세르비아',
+  BA: '보스니아-헤르쩨고비나',
+  BY: '벨라루씨',
+  MT: '말따',
+  MC: '모나꼬',
+  MK: '북마케도니아',
+  HK: '향항',
+  MN: '몽골',
+  IN: '인디아',
+  ID: '인도네시아',
+  PH: '필리핀',
+  TH: '타이',
+  VN: '윁남',
+  MY: '말레이시아',
+  SG: '싱가포르',
+  LK: '스리랑까',
+  CA: '카나다',
+  MX: '메히꼬',
+  CU: '꾸바',
+  AG: '안띠가 바부다',
+  BR: '브라질',
+  AR: '아르헨띠나',
+  CL: '칠레',
+  PE: '뻬루',
+  EC: '에콰도르',
+  AU: '오스트랄리아',
+  NZ: '뉴질랜드',
+  ZA: '남아프리카',
+  EG: '애급',
+  MA: '마로끄',
+  KE: '케니아',
+  NG: '나이제리아',
+  DZ: '알제리',
+  MG: '마다까스까르',
+  RW: '르완다',
+  OTHER: '기타',
+};
+
+const KP_REGION_NAMES: Record<string, string> = {
+  '프리모리예 지방(연해주)': '프리모리예 지방 (련해주)',
+  '유대인 자치주': '유태인 자치주',
+  '중앙 연방관구 (모스크바 · 공식 RTRS)': '중앙 련방관구 (모스크바 · 공식 RTRS)',
+  '북서 연방관구 (상트페테르부르크 · 공식 RTRS)': '북서 련방관구 (쌍뜨-뻬떼르부르그 · 공식 RTRS)',
+  'Domestic (KR)': '조선반도 남부 단파송신소',
+  'Personal': '개인 보관목록',
+  'Germany (DE)': '도이췰란드 (DE)',
+  'Austria (AT)': '오스트리아 (AT)',
+  'Europe (Other)': '기타 유럽',
+  'Europe': '유럽',
+  'Asia': '아시아',
+  'North America': '북아메리카',
+  'South America': '남아메리카',
+  'Oceania': '대양주',
+  'Africa': '아프리카',
+  'AFN/Military Relay': 'AFN·군용 중계소',
+};
+
 export function getLocalizedCountryName(
   countryLabel: string,
   lang: string,
@@ -123,6 +219,7 @@ export function getLocalizedCountryName(
 ): string {
   const locale = mapAppLangToLocale(lang);
   if (countryLabel === 'Personal DB') {
+    if (lang === 'KP') return '개인 보관 자료기지';
     const map: Record<PrimaryLocale, string> = {
       ko: '개인 저장 DB',
       en: 'Personal DB',
@@ -134,6 +231,9 @@ export function getLocalizedCountryName(
     return map[locale];
   }
   const code = inferCountryCode(countryLabel, countryCode);
+  if (lang === 'KP' && code && KP_COUNTRY_NAMES[code]) {
+    return `${KP_COUNTRY_NAMES[code]} (${code})`;
+  }
   if (code && COUNTRY_NAMES[code]) {
     return `${COUNTRY_NAMES[code][locale]} (${code})`;
   }
@@ -280,6 +380,11 @@ const REGION_NAMES: Record<string, Record<PrimaryLocale, string>> = {
 };
 
 export function getLocalizedRegionName(regionKey: string, lang: string): string {
+  if (lang === 'KP') {
+    if (KP_REGION_NAMES[regionKey]) return KP_REGION_NAMES[regionKey];
+    const kpCode = inferCountryCode(regionKey);
+    if (kpCode && KP_COUNTRY_NAMES[kpCode]) return KP_COUNTRY_NAMES[kpCode];
+  }
   const locale = mapAppLangToLocale(lang);
   if (REGION_NAMES[regionKey]) return REGION_NAMES[regionKey][locale];
   const code = inferCountryCode(regionKey);

@@ -182,11 +182,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync HTML lang attribute
+  // Sync HTML lang & data-language attribute (activates scoped ko-KP visual profile cleanly)
   useEffect(() => {
     const htmlLangMap: Record<string, string> = {
       KR: 'ko',
-      KP: 'ko',
+      KP: 'ko-KP',
       EN: 'en',
       JP: 'ja',
       CN: 'zh-Hans',
@@ -204,7 +204,16 @@ export default function App() {
       PT: 'pt',
       LA: 'la',
     };
+    const dataLangMap: Record<string, string> = {
+      KR: 'ko-KR',
+      KP: 'ko-KP',
+      EN: 'en',
+      JP: 'ja',
+      CN: 'zh-CN',
+      TW: 'zh-TW',
+    };
     document.documentElement.lang = htmlLangMap[settings.lang] || 'en';
+    document.documentElement.dataset.language = dataLangMap[settings.lang] || htmlLangMap[settings.lang] || 'en';
   }, [settings.lang]);
 
   useEffect(() => {
@@ -225,13 +234,27 @@ export default function App() {
   // Persist state safely
   useEffect(() => {
     const res = safeSaveJson(STORAGE_KEYS.SETTINGS, settings);
-    if (!res.ok) pushToast('error', 'Failed to persist settings', res.error);
+    if (!res.ok) {
+      pushToast(
+        'error',
+        settings.lang === 'KP' ? '체계설정을 보관할수 없습니다' : 'Failed to persist settings',
+        res.error
+      );
+    }
   }, [settings, pushToast]);
 
   useEffect(() => {
     const res = safeSaveJson(STORAGE_KEYS.STATIONS, stations);
-    if (!res.ok) pushToast('error', 'Failed to persist personal stations', res.error);
-  }, [stations, pushToast]);
+    if (!res.ok) {
+      pushToast(
+        'error',
+        settings.lang === 'KP'
+          ? '개인 방송국 목록을 보관할수 없습니다'
+          : 'Failed to persist personal stations',
+        res.error
+      );
+    }
+  }, [stations, pushToast, settings.lang]);
 
   useEffect(() => {
     safeSaveJson(STORAGE_KEYS.HISTORY, history);
@@ -1017,6 +1040,21 @@ export default function App() {
                   </select>
                 </div>
               </div>
+
+              {/* Dedicated Official Cultural Korean Banner — rendered ONLY in KP mode */}
+              {settings.lang === 'KP' && (
+                <div className="kp-official-banner rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px]">
+                  <span className="font-bold tracking-wide truncate">
+                    ★ 문화어 공식 전산체계
+                  </span>
+                  <button
+                    onClick={() => setSettingsOpen(true)}
+                    className="text-[10px] font-bold underline decoration-[#C7A45A] text-[#C7A45A] hover:text-white shrink-0 cursor-pointer"
+                  >
+                    리용 안내서
+                  </button>
+                </div>
+              )}
 
               {/* 3-Tab Workspace Navigation */}
               <div className="grid grid-cols-3 gap-1 bg-black/50 p-1 rounded-xl border border-white/6">

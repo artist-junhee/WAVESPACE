@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   Download,
   KeyRound,
   Layers,
@@ -22,6 +24,7 @@ import type {
   UserSettings,
 } from '@/src/types';
 import type { TranslationDict } from '@/src/i18n';
+import { KP_OFFICIAL_GUIDE_SECTIONS } from '@/src/i18n/kpCultural';
 import { cn, isValidHttpUrl, isValidTileUrl, sanitizeCssFontName } from '@/src/lib/utils';
 import { DEFAULT_THEME } from '@/src/services/storage';
 import { API_KEY_DESCRIPTORS, isEnvKeyConfigured } from '@/src/maps/services/apiKeyService';
@@ -61,6 +64,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [isTesting, setIsTesting] = useState(false);
   const [testOutcome, setTestOutcome] = useState<TileUrlTestResult | null>(null);
   const [showAllApiKeys, setShowAllApiKeys] = useState(false);
+  const [openKpGuideId, setOpenKpGuideId] = useState<string | null>('intro');
 
   const fontInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -469,6 +473,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onChange={handleBackupFile}
             />
           </section>
+
+          {/* Cultural Korean (ko-KP) Official 14-Section System Guide — ONLY in KP mode */}
+          {settings.lang === 'KP' && (
+            <section className="space-y-2.5 pt-4 border-t border-white/8">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold tracking-wider text-orange-400 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>★ 문화어 체계 공식 리용 안내서 ({KP_OFFICIAL_GUIDE_SECTIONS.length}항목)</span>
+                </h3>
+              </div>
+              <div className="space-y-1.5">
+                {KP_OFFICIAL_GUIDE_SECTIONS.map((sec) => {
+                  const isOpen = openKpGuideId === sec.id;
+                  return (
+                    <div
+                      key={sec.id}
+                      className="bg-black/40 border border-white/10 rounded-lg overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setOpenKpGuideId(isOpen ? null : sec.id)}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-bold text-white hover:bg-white/5 cursor-pointer"
+                      >
+                        <span>{sec.title}</span>
+                        <ChevronDown
+                          className={cn(
+                            'w-3.5 h-3.5 text-orange-400 transition-transform shrink-0',
+                            isOpen && 'rotate-180'
+                          )}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="px-3 pb-2.5 text-[11px] text-zinc-300 leading-relaxed border-t border-white/6 pt-2">
+                          {sec.body}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
 
         {/* Footer */}

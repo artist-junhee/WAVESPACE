@@ -130,11 +130,13 @@ export interface ActiveOverlayLayer {
 export interface MapCategoryDefinition {
   id: MapCategoryId;
   labelKo: string;
+  labelKp: string;
   labelEn: string;
   labelJa: string;
   labelZhCn: string;
   labelZhTw: string;
   color: string;
   descriptionKo: string;
+  descriptionKp: string;
   descriptionEn: string;
 }

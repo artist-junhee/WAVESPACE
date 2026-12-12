@@ -1,3 +1,5 @@
+import { KP_FULL } from '@/src/i18n/kpCultural';
+
 export interface TranslationDict {
   // Original core keys (100% preserved)
   title: string;
@@ -686,59 +688,6 @@ const KR_FULL: TranslationDict = {
   status_unknown: '미확인',
   freq_unverified_notice: '미확인 (공식 근거 없음)',
   freq_status_historical: '과거 송출',
-};
-
-const KP_PARTIAL: Partial<TranslationDict> = {
-  title: 'WAVESPACE',
-  subtitle: '무선전파 리정 및 봉사범위 계산체계',
-  transmitter: '수신지점 (갑지점)',
-  receiver: '송신소위치 (을지점)',
-  search_placeholder: '지명 혹은 수자좌표를 입력하십시오...',
-  coord_apply: '수치확정',
-  distance: '직선리정',
-  bearing: '방위각',
-  save_db: '자료기지에 수록',
-  database: '방송소자료기지',
-  personal_db: '저장된 방송소',
-  recent_history: '최근 계산리력',
-  kr_db: '대한민국',
-  reg_seoul: '수도권',
-  reg_gangwon: '강원권',
-  reg_chungcheong: '충청권',
-  reg_jeolla: '전라권',
-  reg_gyeongsang: '경상권',
-  reg_jeju: '제주권',
-  config: '체계설정',
-  sync: '동기화',
-  reset: '원상복구',
-  station_name: '방송소명칭',
-  service_type: '전파형식',
-  confirm: '확정',
-  cancel: '취소',
-  language: '언어설정 (조선말)',
-  base_maps: '기본',
-  seoul_maps: '괴뢰지역 (서울)',
-  vworld_maps: '괴뢰지역 (종합)',
-  integrated_maps: '미제 앞잡이 지도',
-  global_maps: '해외 지도',
-  db_shortwave: '단파방송',
-  jp_db: '열도 (일본)',
-  ru_db: '로씨야',
-  db_low_power: '소출력 & 중계소',
-  tab_dx_path: '전파경로',
-  tab_stations: '방송소기지',
-  tab_dx_log: '수신일지',
-  tab_map: '지도',
-  back_bearing: '역방위각',
-  swap_points: '갑↔을 교체',
-  favorites: '즐겨찾기',
-  all_datasets: '전체',
-  domestic_sw: '국내 송신소',
-  overseas_sw: '해외 송신소',
-  map_providers: '지도 제공처',
-  save_close: '보관 후 닫기',
-  export_png: '지도 화상보관',
-  export: '화상보관',
 };
 
 const JP_FULL: TranslationDict = {
@@ -1433,7 +1382,7 @@ const TW_FULL: TranslationDict = {
 
 const RAW_OVERRIDES: Record<string, Partial<TranslationDict>> = {
   KR: KR_FULL,
-  KP: { ...KR_FULL, ...KP_PARTIAL },
+  KP: KP_FULL,
   EN: EN_BASE,
   JP: JP_FULL,
   CN: CN_FULL,
@@ -1795,12 +1744,12 @@ export function getTranslations(langCode: string): TranslationDict {
 }
 
 export const LANGUAGES = [
-  { code: 'KR', label: '한국어 (표준어)' },
-  { code: 'KP', label: '조선말 (문화어)' },
+  { code: 'KR', label: '한국어' },
+  { code: 'KP', label: '문화어' },
   { code: 'EN', label: 'English' },
   { code: 'JP', label: '日本語' },
-  { code: 'CN', label: '中文 (简体)' },
-  { code: 'TW', label: '中文 (繁體)' },
+  { code: 'CN', label: '简体中文' },
+  { code: 'TW', label: '繁體中文' },
   { code: 'ES', label: 'Español' },
   { code: 'LA', label: 'Latina' },
   { code: 'FR', label: 'Français' },
