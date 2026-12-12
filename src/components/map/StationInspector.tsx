@@ -22,6 +22,7 @@ import type { Coordinates, DistanceUnit, StationRecord } from '@/src/types';
 import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import type { TranslationDict } from '@/src/i18n';
 import { resolveStationDisplay } from '@/src/i18n/multilingualNames';
+import { resolveLocalizedAddress } from '@/src/i18n/addressLocalization';
 import {
   bearingToCompass,
   calculateBearing,
@@ -78,6 +79,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   const datasetColor = getDatasetColor(station.dataset);
   const qth = latLngToMaidenhead(station.location.lat, station.location.lng);
   const disp = resolveStationDisplay(station, lang);
+  const addr = resolveLocalizedAddress(station, lang);
   const fd = station.facilityDetails;
 
   const liveDistanceKm = referencePoint
@@ -223,14 +225,17 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                 </span>
               )}
               <span className="text-[10px] text-zinc-400">{disp.localizedCountry}</span>
-              {(disp.localizedRegion !== disp.localizedCountry || station.subRegion) && (
-                <span className="text-[10px] text-zinc-500">
-                  ·{' '}
-                  {disp.localizedRegion !== disp.localizedCountry
-                    ? disp.localizedRegion
-                    : station.subRegion}
-                </span>
-              )}
+              {(() => {
+                const subText =
+                  addr.displaySubRegion && addr.displaySubRegion !== disp.localizedCountry
+                    ? addr.displaySubRegion
+                    : disp.localizedRegion !== disp.localizedCountry
+                      ? disp.localizedRegion
+                      : undefined;
+                return subText ? (
+                  <span className="text-[10px] text-zinc-500">· {subText}</span>
+                ) : null;
+              })()}
             </div>
           </div>
         </div>
@@ -350,23 +355,27 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
-        {station.address && (
-          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
+        {addr.displayAddress && (
+          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl space-y-1">
             <div className="text-[10px] text-zinc-500">{t.address_label}</div>
-            <div className="text-zinc-200 mt-0.5 leading-relaxed">{station.address}</div>
+            <div className="text-zinc-200 leading-relaxed">{addr.displayAddress}</div>
+            {addr.hasDistinctOriginal && addr.originalAddress && (
+              <div className="text-[10px] text-zinc-500 leading-snug pt-1 border-t border-white/5 break-words">
+                <span className="text-zinc-600">{t.original_address_label}: </span>
+                <span>{addr.originalAddress}</span>
+              </div>
+            )}
           </div>
         )}
 
-        {station.transmitterLocality &&
-          station.transmitterLocality !== station.address &&
-          (lang === 'KR' || lang === 'KP' || !/[가-힣]/.test(station.transmitterLocality)) && (
-            <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
-              <div className="text-[10px] text-zinc-500">{t.tx_locality}</div>
-              <div className="text-zinc-300 mt-0.5 leading-relaxed">
-                {station.transmitterLocality}
-              </div>
+        {addr.displayLocality && addr.displayLocality !== addr.displayAddress && (
+          <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
+            <div className="text-[10px] text-zinc-500">{t.tx_locality}</div>
+            <div className="text-zinc-300 mt-0.5 leading-relaxed">
+              {addr.displayLocality}
             </div>
-          )}
+          </div>
+        )}
 
         {station.callsigns && station.callsigns.length > 0 && (
           <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">

@@ -28,6 +28,7 @@ import {
 } from '@/src/lib/utils';
 import { getDatasetColor } from '@/src/services/stationCatalog';
 import { resolveStationDisplay } from '@/src/i18n/multilingualNames';
+import { resolveLocalizedAddress } from '@/src/i18n/addressLocalization';
 import type { TranslationDict } from '@/src/i18n';
 
 export interface RenderableOverlay {
@@ -360,6 +361,8 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
               const isFav = favoritesSet.has(st.id);
               const fillColor = getDatasetColor(st.dataset);
               const disp = resolveStationDisplay(st, lang);
+              const addr = resolveLocalizedAddress(st, lang);
+              const tipLoc = addr.displayAddress || addr.displayLocality || addr.displaySubRegion;
               return (
                 <CircleMarker
                   key={st.id}
@@ -389,6 +392,9 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
                       </div>
                       {disp.secondaryName && (
                         <div className="text-[10px] text-zinc-300">{disp.secondaryName}</div>
+                      )}
+                      {tipLoc && (
+                        <div className="text-[10px] text-zinc-400 max-w-[240px] truncate">{tipLoc}</div>
                       )}
                       <div className="text-[10px] text-zinc-400 font-mono">
                         {st.bandType}

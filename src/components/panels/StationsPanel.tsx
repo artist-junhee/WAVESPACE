@@ -20,6 +20,7 @@ import {
   getLocalizedRegionName,
   resolveStationDisplay,
 } from '@/src/i18n/multilingualNames';
+import { resolveLocalizedAddress } from '@/src/i18n/addressLocalization';
 import {
   calculateDistance,
   cn,
@@ -138,6 +139,8 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
     const isFav = favoritesSet.has(st.id);
     const dsColor = getDatasetColor(st.dataset);
     const disp = resolveStationDisplay(st, lang);
+    const addr = resolveLocalizedAddress(st, lang);
+    const cardAddress = addr.displayAddress || addr.displayLocality;
     const dist = referencePoint
       ? calculateDistance(referencePoint.lat, referencePoint.lng, st.location.lat, st.location.lng)
       : null;
@@ -195,9 +198,9 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                 </span>
               )}
             </div>
-            {(st.address || st.transmitterLocality) && (
+            {cardAddress && (
               <p className="text-[10px] text-zinc-500 truncate mt-1">
-                {st.address || st.transmitterLocality}
+                {cardAddress}
               </p>
             )}
           </div>

@@ -11,6 +11,7 @@ import { JP_TRANSMITTERS } from '@/src/radio/jpRadioData';
 import { LEGACY_TRANSMITTER_BY_ID } from '@/src/radio/radioRegistry';
 import { formatFrequencyKhz, type RadioFrequency } from '@/src/radio/stationTypes';
 import { getMultilingualSearchTokens } from '@/src/i18n/multilingualNames';
+import { getLocalizedAddressSearchTokens } from '@/src/i18n/addressLocalization';
 import type { Coordinates, RadioStation, StationDataset, StationRecord } from '@/src/types';
 import { calculateDistance, isValidCoordinates } from '@/src/lib/utils';
 
@@ -573,6 +574,7 @@ export function filterStations(
           st.description || '',
           st.callsigns?.join(' ') || '',
           getMultilingualSearchTokens(st),
+          getLocalizedAddressSearchTokens(st),
           freqTokens,
         ].join(' ')
       );

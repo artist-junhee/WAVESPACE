@@ -128,6 +128,7 @@ export const KP_FULL: TranslationDict = {
   frequency_label: '주파수',
   power_label: '송신출력',
   address_label: '소재지 및 주소',
+  original_address_label: '원래 주소',
   source_label: '자료 출처',
   notes_label: '설명 및 비고',
   logo_url_label: '표식 화상주소 (선택)',

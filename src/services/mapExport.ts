@@ -16,6 +16,10 @@ import {
   unitLabel,
 } from '@/src/lib/utils';
 import { getDatasetColor } from '@/src/services/stationCatalog';
+import {
+  buildFullLocalizedAddressRecord,
+  resolveLocalizedAddress,
+} from '@/src/i18n/addressLocalization';
 
 export interface MapSnapshotOptions {
   map: L.Map;
@@ -335,7 +339,8 @@ export function exportDxLogsToCsv(logs: DxReceptionLog[]) {
 export function exportGeoJsonPathAndStations(
   p1: Coordinates | null,
   p2: Coordinates | null,
-  stations: StationRecord[]
+  stations: StationRecord[],
+  lang = 'KR'
 ) {
   const features: Array<Record<string, unknown>> = [];
 
@@ -374,6 +379,8 @@ export function exportGeoJsonPathAndStations(
   }
 
   stations.forEach((st) => {
+    const addr = resolveLocalizedAddress(st, lang);
+    const fullRecord = buildFullLocalizedAddressRecord(st);
     features.push({
       type: 'Feature',
       properties: {
@@ -382,10 +389,16 @@ export function exportGeoJsonPathAndStations(
         dataset: st.dataset,
         country: st.country,
         region: st.region,
+        subRegion: addr.displaySubRegion || st.subRegion || null,
         bandType: st.bandType,
         frequency: st.frequency || null,
         power: st.power || null,
-        address: st.address || null,
+        address: addr.displayAddress || st.address || null,
+        originalAddress: fullRecord?.originalAddress || st.address || null,
+        originalLanguage: fullRecord?.originalLanguage || null,
+        localizedAddresses: fullRecord?.localizedAddresses || null,
+        addressSource: fullRecord?.addressSource || null,
+        addressUpdatedAt: fullRecord?.addressUpdatedAt || null,
         source: st.sourceLabel,
       },
       geometry: { type: 'Point', coordinates: [st.location.lng, st.location.lat] },

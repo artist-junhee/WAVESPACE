@@ -6,6 +6,14 @@ import { BUILTIN_MAP_PROVIDERS } from '@/src/maps/registry/mapRegistry';
 import { STATION_MULTILINGUAL_MAP } from '@/src/i18n/multilingualNames';
 import { GLOBAL_TRANSMITTER_FACILITIES } from '@/src/global_facilities';
 import { SUPPLEMENTAL_FREQUENCIES_BY_ID } from '@/src/radio/supplementalFrequencies';
+import {
+  GLOBAL_ADMIN_TOPONYMS,
+  JP_CITY_TOPONYMS,
+  KR_SIGUNGU_TOPONYMS,
+  RU_CITY_TOPONYMS,
+} from '@/src/i18n/addressGazetteer';
+import { resolveLocalizedAddress } from '@/src/i18n/addressLocalization';
+import { buildStationCatalog } from '@/src/services/stationCatalog';
 
 export interface TextAuditFinding {
   severity: 'error' | 'warning';
@@ -353,6 +361,57 @@ export function runTextIntegrityAudit(): TextIntegrityReport {
         sample: sec.body.slice(0, 80),
         message: `Non-DPRK phrasing detected in KP guide section '${sec.id}'`,
       });
+    }
+  }
+
+  // 8. Audit Multilingual Address Gazetteer (626 toponyms) & All 980 Localized Station Addresses (6 Locales)
+  const gazetteerGroups: Array<[string, Record<string, { ko?: string; kp?: string; en?: string; ja?: string; zhCN?: string; zhTW?: string }>]> = [
+    ['krSigungu', KR_SIGUNGU_TOPONYMS],
+    ['jpCity', JP_CITY_TOPONYMS],
+    ['ruCity', RU_CITY_TOPONYMS],
+    ['globalAdmin', GLOBAL_ADMIN_TOPONYMS],
+  ];
+  for (const [groupName, table] of gazetteerGroups) {
+    for (const [key, entry] of Object.entries(table)) {
+      if (entry.ko) { checkedStrings++; checkString(entry.ko, `addrGaz.${groupName}.${key}.ko`, findings); }
+      if (entry.kp) { checkedStrings++; checkString(entry.kp, `addrGaz.${groupName}.${key}.kp`, findings); }
+      if (entry.en) { checkedStrings++; checkString(entry.en, `addrGaz.${groupName}.${key}.en`, findings); }
+      if (entry.ja) { checkedStrings++; checkString(entry.ja, `addrGaz.${groupName}.${key}.ja`, findings); }
+      if (entry.zhCN) { checkedStrings++; checkString(entry.zhCN, `addrGaz.${groupName}.${key}.zhCN`, findings, { checkScript: 'zhCN' }); }
+      if (entry.zhTW) { checkedStrings++; checkString(entry.zhTW, `addrGaz.${groupName}.${key}.zhTW`, findings, { checkScript: 'zhTW' }); }
+    }
+  }
+
+  const allStations = buildStationCatalog([]);
+  const auditLangs: Array<{ code: string; script?: 'zhCN' | 'zhTW' }> = [
+    { code: 'KR' },
+    { code: 'KP' },
+    { code: 'EN' },
+    { code: 'JP' },
+    { code: 'CN', script: 'zhCN' },
+    { code: 'TW', script: 'zhTW' },
+  ];
+  for (const st of allStations) {
+    for (const l of auditLangs) {
+      const resolved = resolveLocalizedAddress(st, l.code);
+      if (resolved.displayAddress) {
+        checkedStrings++;
+        // Check pure localized address; skip script check only on preserved verbatim Korean street tail in KR sites
+        const scriptOpt =
+          l.script && st.dataset !== 'kr' && st.dataset !== 'kr_low_power'
+            ? { checkScript: l.script }
+            : undefined;
+        checkString(resolved.displayAddress, `addrResolved.${st.id}.${l.code}`, findings, scriptOpt);
+      }
+      if (resolved.displaySubRegion) {
+        checkedStrings++;
+        checkString(
+          resolved.displaySubRegion,
+          `addrSubRegion.${st.id}.${l.code}`,
+          findings,
+          l.script ? { checkScript: l.script } : undefined
+        );
+      }
     }
   }
 

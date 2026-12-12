@@ -117,6 +117,7 @@ export interface TranslationDict {
   frequency_label: string;
   power_label: string;
   address_label: string;
+  original_address_label: string;
   source_label: string;
   notes_label: string;
   logo_url_label: string;
@@ -346,6 +347,7 @@ const EN_BASE: TranslationDict = {
   frequency_label: 'Frequency',
   power_label: 'Power',
   address_label: 'Address / Location',
+  original_address_label: 'Original Address',
   source_label: 'Data Source',
   notes_label: 'Description / Notes',
   logo_url_label: 'Logo URL (optional)',
@@ -576,6 +578,7 @@ const KR_FULL: TranslationDict = {
   frequency_label: '주파수',
   power_label: '출력',
   address_label: '주소 / 위치',
+  original_address_label: '원본 주소',
   source_label: '데이터 출처',
   notes_label: '설명 / 메모',
   logo_url_label: '로고 이미지 URL (선택)',
@@ -806,6 +809,7 @@ const JP_FULL: TranslationDict = {
   frequency_label: '周波数',
   power_label: '送信出力',
   address_label: '住所 / 所在地',
+  original_address_label: '原文住所',
   source_label: 'データ出典',
   notes_label: '説明 / メモ',
   logo_url_label: 'ロゴ画像URL (任意)',
@@ -1036,6 +1040,7 @@ const CN_FULL: TranslationDict = {
   frequency_label: '频率',
   power_label: '发射功率',
   address_label: '地址 / 位置',
+  original_address_label: '原始地址',
   source_label: '数据来源',
   notes_label: '说明 / 备注',
   logo_url_label: '台标图片链接 (可选)',
@@ -1266,6 +1271,7 @@ const TW_FULL: TranslationDict = {
   frequency_label: '頻率',
   power_label: '發射功率',
   address_label: '地址 / 位置',
+  original_address_label: '原始地址',
   source_label: '資料來源',
   notes_label: '說明 / 備註',
   logo_url_label: '臺標圖片網址 (選填)',

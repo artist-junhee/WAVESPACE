@@ -593,7 +593,7 @@ export default function App() {
       searchAbortRef.current = controller;
       setSearchingTarget(target);
 
-      const outcome = await resolveLocationQuery(query, catalog, controller.signal);
+      const outcome = await resolveLocationQuery(query, catalog, controller.signal, settings.lang);
       setSearchingTarget(null);
 
       if ('error' in outcome) {
@@ -610,7 +610,7 @@ export default function App() {
       else handleSetP2(coords, label);
       focusCoords(coords, 12);
     },
-    [catalog, focusCoords, handleSetP1, handleSetP2, pushToast, t.search_error, t.search_not_found]
+    [catalog, focusCoords, handleSetP1, handleSetP2, pushToast, settings.lang, t.search_error, t.search_not_found]
   );
 
   const locateUser = useCallback(
@@ -810,9 +810,9 @@ export default function App() {
   ]);
 
   const handleExportGeoJson = useCallback(() => {
-    exportGeoJsonPathAndStations(p1, p2, visibleStations);
+    exportGeoJsonPathAndStations(p1, p2, visibleStations, settings.lang);
     pushToast('success', t.export_geojson);
-  }, [p1, p2, pushToast, t.export_geojson, visibleStations]);
+  }, [p1, p2, pushToast, settings.lang, t.export_geojson, visibleStations]);
 
   const handleExportBackup = useCallback(() => {
     const payload = buildBackupPayload({
