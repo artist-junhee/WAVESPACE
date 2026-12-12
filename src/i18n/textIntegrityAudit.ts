@@ -3,6 +3,7 @@ import { ALL_BROADCAST_STATIONS, ALL_TRANSMITTERS } from '@/src/radio/radioRegis
 import { MAP_CATEGORIES } from '@/src/maps/registry/mapCategories';
 import { BUILTIN_MAP_PROVIDERS } from '@/src/maps/registry/mapRegistry';
 import { STATION_MULTILINGUAL_MAP } from '@/src/i18n/multilingualNames';
+import { GLOBAL_TRANSMITTER_FACILITIES } from '@/src/global_facilities';
 
 export interface TextAuditFinding {
   severity: 'error' | 'warning';
@@ -226,6 +227,61 @@ export function runTextIntegrityAudit(): TextIntegrityReport {
     checkedStrings++;
     checkString(prov.name, `mapProvider.${prov.id}.name`, findings);
     if (prov.description) { checkedStrings++; checkString(prov.description, `mapProvider.${prov.id}.description`, findings); }
+  }
+
+  // 5. Audit Global Transmitter Facilities (DE / AT / Worldwide)
+  for (const fac of GLOBAL_TRANSMITTER_FACILITIES) {
+    checkedStrings += 2;
+    checkString(fac.originalName, `globalFacility.${fac.id}.originalName`, findings);
+    checkString(fac.englishName, `globalFacility.${fac.id}.englishName`, findings);
+    if (fac.localizedNames?.ko) {
+      checkedStrings++;
+      checkString(fac.localizedNames.ko, `globalFacility.${fac.id}.ko`, findings);
+    }
+    if (fac.localizedNames?.en) {
+      checkedStrings++;
+      checkString(fac.localizedNames.en, `globalFacility.${fac.id}.en`, findings);
+    }
+    if (fac.localizedNames?.ja) {
+      checkedStrings++;
+      checkString(fac.localizedNames.ja, `globalFacility.${fac.id}.ja`, findings);
+    }
+    if (fac.localizedNames?.zhCN) {
+      checkedStrings++;
+      checkString(fac.localizedNames.zhCN, `globalFacility.${fac.id}.zhCN`, findings, { checkScript: 'zhCN' });
+    }
+    if (fac.localizedNames?.zhTW) {
+      checkedStrings++;
+      checkString(fac.localizedNames.zhTW, `globalFacility.${fac.id}.zhTW`, findings, { checkScript: 'zhTW' });
+    }
+    if (fac.address) {
+      checkedStrings++;
+      checkString(fac.address, `globalFacility.${fac.id}.address`, findings);
+    }
+    if (fac.locality) {
+      checkedStrings++;
+      checkString(fac.locality, `globalFacility.${fac.id}.locality`, findings);
+    }
+    if (fac.details.structureType) {
+      checkedStrings++;
+      checkString(fac.details.structureType, `globalFacility.${fac.id}.structureType`, findings);
+    }
+    if (fac.details.antennaType) {
+      checkedStrings++;
+      checkString(fac.details.antennaType, `globalFacility.${fac.id}.antennaType`, findings);
+    }
+    if (fac.details.operator) {
+      checkedStrings++;
+      checkString(fac.details.operator, `globalFacility.${fac.id}.operator`, findings);
+    }
+    if (fac.details.owner) {
+      checkedStrings++;
+      checkString(fac.details.owner, `globalFacility.${fac.id}.owner`, findings);
+    }
+    if (fac.details.facilityDescription) {
+      checkedStrings++;
+      checkString(fac.details.facilityDescription, `globalFacility.${fac.id}.description`, findings);
+    }
   }
 
   const errorCount = findings.filter((f) => f.severity === 'error').length;

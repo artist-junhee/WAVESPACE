@@ -397,6 +397,12 @@ export const WaveMap: React.FC<WaveMapProps> = React.memo(
                           : ''}
                         {st.frequency ? ` · ${st.frequency}` : ''}
                         {st.power ? ` · ${st.power}` : ''}
+                        {st.facilityDetails?.structureHeightMeters
+                          ? ` · ${st.facilityDetails.structureHeightMeters}m`
+                          : ''}
+                        {st.facilityDetails?.elevationMeters !== undefined
+                          ? ` · ${st.facilityDetails.elevationMeters}m ASL`
+                          : ''}
                       </div>
                     </div>
                   </Tooltip>

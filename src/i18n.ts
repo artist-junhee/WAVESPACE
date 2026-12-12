@@ -35,6 +35,7 @@ export interface TranslationDict {
   db_shortwave: string;
   jp_db: string;
   ru_db: string;
+  global_facilities_db: string;
   db_low_power: string;
   export: string;
 
@@ -205,6 +206,25 @@ export interface TranslationDict {
   map_status_key_ok: string;
   map_provider_name_placeholder: string;
   map_overlay_layer_label: string;
+  facility_details_title: string;
+  facility_type_label: string;
+  tower_height_label: string;
+  antenna_height_label: string;
+  elevation_label: string;
+  structure_type_label: string;
+  antenna_type_label: string;
+  operator_label: string;
+  owner_label: string;
+  year_built_label: string;
+  year_operational_label: string;
+  year_decommissioned_label: string;
+  operating_status_label: string;
+  former_names_label: string;
+  official_website_label: string;
+  status_active: string;
+  status_inactive: string;
+  status_historical: string;
+  status_unknown: string;
 }
 
 const EN_BASE: TranslationDict = {
@@ -243,6 +263,7 @@ const EN_BASE: TranslationDict = {
   db_shortwave: 'Shortwave',
   jp_db: 'Japan',
   ru_db: 'Russia',
+  global_facilities_db: 'Global Facilities',
   db_low_power: 'Low Power & Relay',
   export: 'Export Map',
 
@@ -412,6 +433,25 @@ const EN_BASE: TranslationDict = {
   map_status_key_ok: 'Key OK',
   map_provider_name_placeholder: 'Provider Name (optional)',
   map_overlay_layer_label: 'Overlay Layer',
+  facility_details_title: 'Transmitter Facility Details',
+  facility_type_label: 'Facility Type',
+  tower_height_label: 'Structure Height',
+  antenna_height_label: 'Antenna Height',
+  elevation_label: 'Site Elevation',
+  structure_type_label: 'Structure Type',
+  antenna_type_label: 'Antenna Type',
+  operator_label: 'Operator',
+  owner_label: 'Owner',
+  year_built_label: 'Year Built',
+  year_operational_label: 'Operational Since',
+  year_decommissioned_label: 'Decommissioned',
+  operating_status_label: 'Operating Status',
+  former_names_label: 'Former Names',
+  official_website_label: 'Official Website',
+  status_active: 'Active',
+  status_inactive: 'Inactive',
+  status_historical: 'Historical',
+  status_unknown: 'Unknown',
 };
 
 const KR_FULL: TranslationDict = {
@@ -451,6 +491,7 @@ const KR_FULL: TranslationDict = {
   db_shortwave: '단파',
   jp_db: '일본',
   ru_db: '러시아',
+  global_facilities_db: '해외 송신시설',
   db_low_power: '소출력 & 중계소',
   export: '지도 캡처',
 
@@ -620,6 +661,25 @@ const KR_FULL: TranslationDict = {
   map_status_key_ok: '키 설정됨',
   map_provider_name_placeholder: '제공자 이름 (선택)',
   map_overlay_layer_label: '오버레이 레이어',
+  facility_details_title: '송신 시설 상세 제원',
+  facility_type_label: '시설 유형',
+  tower_height_label: '송신탑 높이',
+  antenna_height_label: '안테나 높이',
+  elevation_label: '해발 고도',
+  structure_type_label: '구조물 유형',
+  antenna_type_label: '안테나 종류',
+  operator_label: '운영사',
+  owner_label: '소유자',
+  year_built_label: '준공 연도',
+  year_operational_label: '운영 시작',
+  year_decommissioned_label: '폐쇄/해체 연도',
+  operating_status_label: '운영 상태',
+  former_names_label: '과거 명칭',
+  official_website_label: '공식 홈페이지',
+  status_active: '운영 중',
+  status_inactive: '휴지 중',
+  status_historical: '역사적/철거',
+  status_unknown: '미확인',
 };
 
 const KP_PARTIAL: Partial<TranslationDict> = {
@@ -712,6 +772,7 @@ const JP_FULL: TranslationDict = {
   db_shortwave: '短波',
   jp_db: '日本',
   ru_db: 'ロシア',
+  global_facilities_db: '海外送信施設',
   db_low_power: '小出力・中継局',
   export: '地図を保存',
 
@@ -881,6 +942,25 @@ const JP_FULL: TranslationDict = {
   map_status_key_ok: 'キー設定済',
   map_provider_name_placeholder: 'プロバイダ名 (任意)',
   map_overlay_layer_label: 'オーバーレイレイヤー',
+  facility_details_title: '送信施設詳細諸元',
+  facility_type_label: '施設種別',
+  tower_height_label: '鉄塔・構造物高',
+  antenna_height_label: 'アンテナ高',
+  elevation_label: '海抜標高',
+  structure_type_label: '構造形式',
+  antenna_type_label: 'アンテナ形式',
+  operator_label: '運用者',
+  owner_label: '所有者',
+  year_built_label: '竣工年',
+  year_operational_label: '運用開始',
+  year_decommissioned_label: '廃止・解体年',
+  operating_status_label: '運用状態',
+  former_names_label: '旧称',
+  official_website_label: '公式サイト',
+  status_active: '運用中',
+  status_inactive: '休止中',
+  status_historical: '歴史的・解体済',
+  status_unknown: '未確認',
 };
 
 const CN_FULL: TranslationDict = {
@@ -920,6 +1000,7 @@ const CN_FULL: TranslationDict = {
   db_shortwave: '短波',
   jp_db: '日本',
   ru_db: '俄罗斯',
+  global_facilities_db: '全球发射设施',
   db_low_power: '小功率与中继台',
   export: '导出地图',
 
@@ -1089,6 +1170,25 @@ const CN_FULL: TranslationDict = {
   map_status_key_ok: '密钥就绪',
   map_provider_name_placeholder: '提供方名称 (可选)',
   map_overlay_layer_label: '叠加图层',
+  facility_details_title: '发射设施详细参数',
+  facility_type_label: '设施类型',
+  tower_height_label: '铁塔高度',
+  antenna_height_label: '天线高度',
+  elevation_label: '海拔高度',
+  structure_type_label: '结构类型',
+  antenna_type_label: '天线类型',
+  operator_label: '运营方',
+  owner_label: '所有方',
+  year_built_label: '建成年份',
+  year_operational_label: '启用年份',
+  year_decommissioned_label: '停用/拆除年份',
+  operating_status_label: '运行状态',
+  former_names_label: '曾用名',
+  official_website_label: '官方网站',
+  status_active: '运行中',
+  status_inactive: '已停播',
+  status_historical: '历史/已拆除',
+  status_unknown: '未知',
 };
 
 const TW_FULL: TranslationDict = {
@@ -1128,6 +1228,7 @@ const TW_FULL: TranslationDict = {
   db_shortwave: '短波',
   jp_db: '日本',
   ru_db: '俄羅斯',
+  global_facilities_db: '全球發射設施',
   db_low_power: '小功率與中繼臺',
   export: '匯出地圖',
 
@@ -1297,6 +1398,25 @@ const TW_FULL: TranslationDict = {
   map_status_key_ok: '金鑰就緒',
   map_provider_name_placeholder: '提供方名稱 (選填)',
   map_overlay_layer_label: '疊加圖層',
+  facility_details_title: '發射設施詳細規格',
+  facility_type_label: '設施類型',
+  tower_height_label: '塔體高度',
+  antenna_height_label: '天線高度',
+  elevation_label: '海拔高度',
+  structure_type_label: '結構類型',
+  antenna_type_label: '天線類型',
+  operator_label: '營運單位',
+  owner_label: '所有單位',
+  year_built_label: '建成年份',
+  year_operational_label: '啟用年份',
+  year_decommissioned_label: '停用/拆除年份',
+  operating_status_label: '營運狀態',
+  former_names_label: '舊稱',
+  official_website_label: '官方網站',
+  status_active: '營運中',
+  status_inactive: '已停播',
+  status_historical: '歷史/已拆除',
+  status_unknown: '未知',
 };
 
 const RAW_OVERRIDES: Record<string, Partial<TranslationDict>> = {

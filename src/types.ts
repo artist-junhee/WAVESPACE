@@ -13,6 +13,11 @@ import type {
   RadioFrequency,
   VerificationStatus,
 } from '@/src/radio/stationTypes';
+import type {
+  GlobalFacilityLocalizedLabels,
+  TransmitterFacilityDetails,
+  WorldContinent,
+} from '@/src/radio/globalFacilityTypes';
 
 export type {
   ActiveOverlayLayer,
@@ -66,17 +71,26 @@ export type DistanceUnit = 'km' | 'mi' | 'nm';
 
 export type MapClickMode = 'auto' | 'set_p1' | 'set_p2' | 'inspect';
 
-export type StationDataset = 'kr' | 'kr_low_power' | 'jp' | 'ru' | 'shortwave' | 'personal';
+export type StationDataset =
+  | 'kr'
+  | 'kr_low_power'
+  | 'jp'
+  | 'ru'
+  | 'shortwave'
+  | 'global_facilities'
+  | 'personal';
 
 export interface StationRecord {
   id: string;
   dataset: StationDataset;
   name: string;
   country: string;
-  countryCode?: CountryCode;
+  countryCode?: CountryCode | string;
+  continent?: WorldContinent;
   originalName?: string;
   englishName?: string;
   localizedName?: string;
+  multilingualLabels?: GlobalFacilityLocalizedLabels;
   region: string;
   subRegion?: string;
   category?: 'domestic' | 'overseas';
@@ -90,6 +104,7 @@ export interface StationRecord {
   callsigns?: string[];
   frequencies?: RadioFrequency[];
   connectedStations?: string[];
+  facilityDetails?: TransmitterFacilityDetails;
   coordinateAccuracy?: CoordinateAccuracy;
   coordinateSource?: string;
   verificationStatus?: VerificationStatus;

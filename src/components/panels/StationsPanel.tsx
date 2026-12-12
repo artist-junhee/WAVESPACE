@@ -67,6 +67,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
   const [openLowPowerSub, setOpenLowPowerSub] = useState<string | null>('Seoul, Gyeonggi & Gangwon');
   const [openJpRegion, setOpenJpRegion] = useState<string | null>('Hokkaido');
   const [openRuRegion, setOpenRuRegion] = useState<string | null>('프리모리예 지방(연해주)');
+  const [openGlobalRegion, setOpenGlobalRegion] = useState<string | null>('Germany (DE)');
   const [openSwCategory, setOpenSwCategory] = useState<string | null>('domestic');
 
   const counts = useMemo(
@@ -78,6 +79,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
       kr_low_power: catalog.filter((s) => s.dataset === 'kr_low_power').length,
       jp: catalog.filter((s) => s.dataset === 'jp').length,
       ru: catalog.filter((s) => s.dataset === 'ru').length,
+      global_facilities: catalog.filter((s) => s.dataset === 'global_facilities').length,
       shortwave: catalog.filter((s) => s.dataset === 'shortwave').length,
     }),
     [catalog, favoritesSet]
@@ -120,6 +122,7 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
     { id: 'kr_low_power', label: t.db_low_power, count: counts.kr_low_power, color: 'text-purple-300 bg-purple-500/15' },
     { id: 'jp', label: t.jp_db, count: counts.jp, color: 'text-rose-300 bg-rose-500/15' },
     { id: 'ru', label: t.ru_db, count: counts.ru, color: 'text-emerald-300 bg-emerald-500/15' },
+    { id: 'global_facilities', label: t.global_facilities_db, count: counts.global_facilities, color: 'text-teal-300 bg-teal-500/15' },
     { id: 'shortwave', label: t.db_shortwave, count: counts.shortwave, color: 'text-amber-300 bg-amber-500/15' },
   ];
 
@@ -174,6 +177,16 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
               {st.power && (
                 <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300">
                   {st.power}
+                </span>
+              )}
+              {st.facilityDetails?.structureHeightMeters && (
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 tabular-nums">
+                  {st.facilityDetails.structureHeightMeters}m
+                </span>
+              )}
+              {st.facilityDetails?.elevationMeters !== undefined && (
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 tabular-nums">
+                  {st.facilityDetails.elevationMeters}m ASL
                 </span>
               )}
               {dist !== null && (
@@ -263,6 +276,26 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
     ];
     const present = new Set(
       catalog.filter((s) => s.dataset === 'ru').map((s) => s.region)
+    );
+    return [
+      ...order.filter((r) => present.has(r)),
+      ...Array.from(present).filter((r) => !order.includes(r)),
+    ];
+  }, [catalog]);
+
+  const globalFacilityRegions = useMemo(() => {
+    const order = [
+      'Germany (DE)',
+      'Austria (AT)',
+      'Europe (Other)',
+      'Asia',
+      'North America',
+      'South America',
+      'Oceania',
+      'Africa',
+    ];
+    const present = new Set(
+      catalog.filter((s) => s.dataset === 'global_facilities').map((s) => s.region)
     );
     return [
       ...order.filter((r) => present.has(r)),
@@ -504,6 +537,44 @@ export const StationsPanel: React.FC<StationsPanelProps> = ({
                   <Plus
                     className={cn(
                       'w-3.5 h-3.5 text-emerald-400 transition-transform shrink-0',
+                      isOpen && 'rotate-45'
+                    )}
+                  />
+                </button>
+                <AnimatePresence>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      className="overflow-hidden pl-1.5 space-y-1.5"
+                    >
+                      {list.map(renderStationCard)}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+        </div>
+      ) : activeTab === 'global_facilities' ? (
+        <div className="space-y-2">
+          {globalFacilityRegions.map((reg) => {
+            const list = filtered.filter((s) => s.region === reg);
+            const isOpen = openGlobalRegion === reg;
+            return (
+              <div key={reg} className="space-y-1.5">
+                <button
+                  onClick={() => setOpenGlobalRegion(isOpen ? null : reg)}
+                  className="w-full px-3 py-2 bg-teal-500/[0.08] hover:bg-teal-500/[0.14] border border-teal-500/20 rounded-xl flex items-center justify-between cursor-pointer"
+                >
+                  <span className="text-xs font-bold text-teal-300 text-left">
+                    {getLocalizedRegionName(reg, lang)}{' '}
+                    <span className="text-[10px] font-mono opacity-75">({list.length})</span>
+                  </span>
+                  <Plus
+                    className={cn(
+                      'w-3.5 h-3.5 text-teal-400 transition-transform shrink-0',
                       isOpen && 'rotate-45'
                     )}
                   />

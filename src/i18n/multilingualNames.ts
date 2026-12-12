@@ -24,7 +24,7 @@ export function mapAppLangToLocale(lang: string): PrimaryLocale {
   return 'en';
 }
 
-const COUNTRY_NAMES: Record<CountryCode, Record<PrimaryLocale, string>> = {
+const COUNTRY_NAMES: Record<string, Record<PrimaryLocale, string>> = {
   KR: { ko: '대한민국', en: 'South Korea', ja: '大韓民国', zhCN: '韩国', zhTW: '南韓', ru: 'Южная Корея' },
   JP: { ko: '일본', en: 'Japan', ja: '日本', zhCN: '日本', zhTW: '日本', ru: 'Япония' },
   RU: { ko: '러시아', en: 'Russia', ja: 'ロシア', zhCN: '俄罗斯', zhTW: '俄羅斯', ru: 'Россия' },
@@ -34,11 +34,76 @@ const COUNTRY_NAMES: Record<CountryCode, Record<PrimaryLocale, string>> = {
   GB: { ko: '영국', en: 'United Kingdom', ja: 'イギリス', zhCN: '英国', zhTW: '英國', ru: 'Великобритания' },
   FR: { ko: '프랑스', en: 'France', ja: 'フランス', zhCN: '法国', zhTW: '法國', ru: 'Франция' },
   US: { ko: '미국', en: 'United States', ja: 'アメリカ合衆国', zhCN: '美国', zhTW: '美國', ru: 'США' },
+  // Europe (New Global Facilities)
+  DE: { ko: '독일', en: 'Germany', ja: 'ドイツ', zhCN: '德国', zhTW: '德國', ru: 'Германия' },
+  AT: { ko: '오스트리아', en: 'Austria', ja: 'オーストリア', zhCN: '奥地利', zhTW: '奧地利', ru: 'Австрия' },
+  CH: { ko: '스위스', en: 'Switzerland', ja: 'スイス', zhCN: '瑞士', zhTW: '瑞士', ru: 'Швейцария' },
+  IT: { ko: '이탈리아', en: 'Italy', ja: 'イタリア', zhCN: '意大利', zhTW: '義大利', ru: 'Италия' },
+  ES: { ko: '스페인', en: 'Spain', ja: 'スペイン', zhCN: '西班牙', zhTW: '西班牙', ru: 'Испания' },
+  NL: { ko: '네덜란드', en: 'Netherlands', ja: 'オランダ', zhCN: '荷兰', zhTW: '荷蘭', ru: 'Нидерланды' },
+  BE: { ko: '벨기에', en: 'Belgium', ja: 'ベルギー', zhCN: '比利时', zhTW: '比利時', ru: 'Бельгия' },
+  DK: { ko: '덴마크', en: 'Denmark', ja: 'デンマーク', zhCN: '丹麦', zhTW: '丹麥', ru: 'Дания' },
+  SE: { ko: '스웨덴', en: 'Sweden', ja: 'スウェーデン', zhCN: '瑞典', zhTW: '瑞典', ru: 'Швеция' },
+  NO: { ko: '노르웨이', en: 'Norway', ja: 'ノルウェー', zhCN: '挪威', zhTW: '挪威', ru: 'Норвегия' },
+  FI: { ko: '핀란드', en: 'Finland', ja: 'フィンランド', zhCN: '芬兰', zhTW: '芬蘭', ru: 'Финляндия' },
+  PL: { ko: '폴란드', en: 'Poland', ja: 'ポーランド', zhCN: '波兰', zhTW: '波蘭', ru: 'Польша' },
+  CZ: { ko: '체코', en: 'Czechia', ja: 'チェコ', zhCN: '捷克', zhTW: '捷克', ru: 'Чехия' },
+  RO: { ko: '루마니아', en: 'Romania', ja: 'ルーマニア', zhCN: '罗马尼亚', zhTW: '羅馬尼亞', ru: 'Румыния' },
+  HU: { ko: '헝가리', en: 'Hungary', ja: 'ハンガリー', zhCN: '匈牙利', zhTW: '匈牙利', ru: 'Венгрия' },
+  UA: { ko: '우크라이나', en: 'Ukraine', ja: 'ウクライナ', zhCN: '乌克兰', zhTW: '烏克蘭', ru: 'Украина' },
+  LU: { ko: '룩셈부르크', en: 'Luxembourg', ja: 'ルクセンブルク', zhCN: '卢森堡', zhTW: '盧森堡', ru: 'Люксембург' },
+  IE: { ko: '아일랜드', en: 'Ireland', ja: 'アイルランド', zhCN: '爱尔兰', zhTW: '愛爾蘭', ru: 'Ирландия' },
+  IS: { ko: '아이슬란드', en: 'Iceland', ja: 'アイスランド', zhCN: '冰岛', zhTW: '冰島', ru: 'Исландия' },
+  BG: { ko: '불가리아', en: 'Bulgaria', ja: 'ブルガリア', zhCN: '保加利亚', zhTW: '保加利亞', ru: 'Болгария' },
+  GR: { ko: '그리스', en: 'Greece', ja: 'ギリシャ', zhCN: '希腊', zhTW: '希臘', ru: 'Греция' },
+  HR: { ko: '크로아티아', en: 'Croatia', ja: 'クロアチア', zhCN: '克罗地亚', zhTW: '克羅埃西亞', ru: 'Хорватия' },
+  SK: { ko: '슬로바키아', en: 'Slovakia', ja: 'スロバキア', zhCN: '斯洛伐克', zhTW: '斯洛伐克', ru: 'Словакия' },
+  SI: { ko: '슬로베니아', en: 'Slovenia', ja: 'スロベニア', zhCN: '斯洛文尼亚', zhTW: '斯洛維尼亞', ru: 'Словения' },
+  PT: { ko: '포르투갈', en: 'Portugal', ja: 'ポルトガル', zhCN: '葡萄牙', zhTW: '葡萄牙', ru: 'Португалия' },
+  RS: { ko: '세르비아', en: 'Serbia', ja: 'セルビア', zhCN: '塞尔维亚', zhTW: '塞爾維亞', ru: 'Сербия' },
+  BA: { ko: '보스니아 헤르체고비나', en: 'Bosnia & Herzegovina', ja: 'ボスニア・ヘルツェゴビナ', zhCN: '波黑', zhTW: '波士尼亞與赫塞哥維納', ru: 'Босния и Герцеговина' },
+  BY: { ko: '벨라루스', en: 'Belarus', ja: 'ベラルーシ', zhCN: '白俄罗斯', zhTW: '白俄羅斯', ru: 'Беларусь' },
+  MT: { ko: '몰타', en: 'Malta', ja: 'マルタ', zhCN: '马耳他', zhTW: '馬爾他', ru: 'Мальта' },
+  MC: { ko: '모나코', en: 'Monaco', ja: 'モナコ', zhCN: '摩纳哥', zhTW: '摩納哥', ru: 'Монако' },
+  MK: { ko: '북마케도니아', en: 'North Macedonia', ja: '北マケドニア', zhCN: '北马其顿', zhTW: '北馬其頓', ru: 'Северная Македония' },
+  // Asia
+  HK: { ko: '홍콩', en: 'Hong Kong', ja: '香港', zhCN: '中国香港', zhTW: '香港', ru: 'Гонконг' },
+  MN: { ko: '몽골', en: 'Mongolia', ja: 'モンゴル', zhCN: '蒙古', zhTW: '蒙古', ru: 'Монголия' },
+  IN: { ko: '인도', en: 'India', ja: 'インド', zhCN: '印度', zhTW: '印度', ru: 'Индия' },
+  ID: { ko: '인도네시아', en: 'Indonesia', ja: 'インドネシア', zhCN: '印度尼西亚', zhTW: '印尼', ru: 'Индонезия' },
+  PH: { ko: '필리핀', en: 'Philippines', ja: 'フィリピン', zhCN: '菲律宾', zhTW: '菲律賓', ru: 'Филиппины' },
+  TH: { ko: '태국', en: 'Thailand', ja: 'タイ', zhCN: '泰国', zhTW: '泰國', ru: 'Таиланд' },
+  VN: { ko: '베트남', en: 'Vietnam', ja: 'ベトナム', zhCN: '越南', zhTW: '越南', ru: 'Вьетнам' },
+  MY: { ko: '말레이시아', en: 'Malaysia', ja: 'マレーシア', zhCN: '马来西亚', zhTW: '馬來西亞', ru: 'Малайзия' },
+  SG: { ko: '싱가포르', en: 'Singapore', ja: 'シンガポール', zhCN: '新加坡', zhTW: '新加坡', ru: 'Сингапур' },
+  LK: { ko: '스리랑카', en: 'Sri Lanka', ja: 'スリランカ', zhCN: '斯里兰卡', zhTW: '斯里蘭卡', ru: 'Шри-Ланка' },
+  // North & South America
+  CA: { ko: '캐나다', en: 'Canada', ja: 'カナダ', zhCN: '加拿大', zhTW: '加拿大', ru: 'Канада' },
+  MX: { ko: '멕시코', en: 'Mexico', ja: 'メキシコ', zhCN: '墨西哥', zhTW: '墨西哥', ru: 'Мексика' },
+  CU: { ko: '쿠바', en: 'Cuba', ja: 'キューバ', zhCN: '古巴', zhTW: '古巴', ru: 'Куба' },
+  AG: { ko: '앤티가 바부다', en: 'Antigua & Barbuda', ja: 'アンティグア・バーブーダ', zhCN: '安提瓜和巴布达', zhTW: '安地卡及巴布達', ru: 'Антигуа и Барбуда' },
+  BR: { ko: '브라질', en: 'Brazil', ja: 'ブラジル', zhCN: '巴西', zhTW: '巴西', ru: 'Бразилия' },
+  AR: { ko: '아르헨티나', en: 'Argentina', ja: 'アルゼンチン', zhCN: '阿根廷', zhTW: '阿根廷', ru: 'Аргентина' },
+  CL: { ko: '칠레', en: 'Chile', ja: 'チリ', zhCN: '智利', zhTW: '智利', ru: 'Чили' },
+  PE: { ko: '페루', en: 'Peru', ja: 'ペルー', zhCN: '秘鲁', zhTW: '秘魯', ru: 'Перу' },
+  EC: { ko: '에콰도르', en: 'Ecuador', ja: 'エクアドル', zhCN: '厄瓜多尔', zhTW: '厄瓜多', ru: 'Эквадор' },
+  // Oceania
+  AU: { ko: '호주', en: 'Australia', ja: 'オーストラリア', zhCN: '澳大利亚', zhTW: '澳洲', ru: 'Австралия' },
+  NZ: { ko: '뉴질랜드', en: 'New Zealand', ja: 'ニュージーランド', zhCN: '新西兰', zhTW: '紐西蘭', ru: 'Новая Зеландия' },
+  // Africa
+  ZA: { ko: '남아프리카공화국', en: 'South Africa', ja: '南アフリカ', zhCN: '南非', zhTW: '南非', ru: 'ЮАР' },
+  EG: { ko: '이집트', en: 'Egypt', ja: 'エジプト', zhCN: '埃及', zhTW: '埃及', ru: 'Египет' },
+  MA: { ko: '모로코', en: 'Morocco', ja: 'モロッコ', zhCN: '摩洛哥', zhTW: '摩洛哥', ru: 'Марокко' },
+  KE: { ko: '케냐', en: 'Kenya', ja: 'ケニア', zhCN: '肯尼亚', zhTW: '肯亞', ru: 'Кения' },
+  NG: { ko: '나이지리아', en: 'Nigeria', ja: 'ナイジェリア', zhCN: '尼日利亚', zhTW: '奈及利亞', ru: 'Нигерия' },
+  DZ: { ko: '알제리', en: 'Algeria', ja: 'アルジェリア', zhCN: '阿尔及利亚', zhTW: '阿爾及利亞', ru: 'Алжир' },
+  MG: { ko: '마다가스카르', en: 'Madagascar', ja: 'マダガスカル', zhCN: '马达加斯加', zhTW: '馬達加斯加', ru: 'Мадагаскар' },
+  RW: { ko: '르완다', en: 'Rwanda', ja: 'ルワンダ', zhCN: '卢旺达', zhTW: '盧安達', ru: 'Руанда' },
   OTHER: { ko: '기타', en: 'Other', ja: 'その他', zhCN: '其他', zhTW: '其他', ru: 'Другие' },
 };
 
-export function inferCountryCode(countryLabel: string, explicit?: CountryCode): CountryCode | undefined {
-  if (explicit) return explicit;
+export function inferCountryCode(countryLabel: string, explicit?: CountryCode | string): string | undefined {
+  if (explicit && COUNTRY_NAMES[explicit]) return explicit;
   if (countryLabel.includes('대한민국') || countryLabel.includes('KR')) return 'KR';
   if (countryLabel.includes('일본') || countryLabel.includes('Japan') || countryLabel.includes('JP')) return 'JP';
   if (countryLabel.includes('러시아') || countryLabel.includes('RU')) return 'RU';
@@ -48,13 +113,13 @@ export function inferCountryCode(countryLabel: string, explicit?: CountryCode): 
   if (countryLabel.includes('영국')) return 'GB';
   if (countryLabel.includes('프랑스')) return 'FR';
   if (countryLabel.includes('미국')) return 'US';
-  return undefined;
+  return explicit;
 }
 
 export function getLocalizedCountryName(
   countryLabel: string,
   lang: string,
-  countryCode?: CountryCode
+  countryCode?: CountryCode | string
 ): string {
   const locale = mapAppLangToLocale(lang);
   if (countryLabel === 'Personal DB') {
@@ -202,6 +267,16 @@ const REGION_NAMES: Record<string, Record<PrimaryLocale, string>> = {
   // Shortwave & Personal
   'Domestic (KR)': { ko: '대한민국 국내 송신소', en: 'Korea Domestic TX', ja: '韓国国内送信所', zhCN: '韩国国内发射台', zhTW: '南韓國內發射臺', ru: 'Южная Корея (внутр.)' },
   'Personal': { ko: '개인 저장목록', en: 'Personal', ja: '個人保存', zhCN: '个人收藏', zhTW: '個人儲存', ru: 'Личные' },
+  // Global Continents & Sub-groups
+  'Germany (DE)': { ko: '독일 (DE)', en: 'Germany (DE)', ja: 'ドイツ (DE)', zhCN: '德国 (DE)', zhTW: '德國 (DE)', ru: 'Германия (DE)' },
+  'Austria (AT)': { ko: '오스트리아 (AT)', en: 'Austria (AT)', ja: 'オーストリア (AT)', zhCN: '奥地利 (AT)', zhTW: '奧地利 (AT)', ru: 'Австрия (AT)' },
+  'Europe (Other)': { ko: '기타 유럽', en: 'Other Europe', ja: 'その他ヨーロッパ', zhCN: '其他欧洲', zhTW: '其他歐洲', ru: 'Прочая Европа' },
+  'Europe': { ko: '유럽', en: 'Europe', ja: 'ヨーロッパ', zhCN: '欧洲', zhTW: '歐洲', ru: 'Европа' },
+  'Asia': { ko: '아시아', en: 'Asia', ja: 'アジア', zhCN: '亚洲', zhTW: '亞洲', ru: 'Азия' },
+  'North America': { ko: '북미', en: 'North America', ja: '北アメリカ', zhCN: '北美洲', zhTW: '北美洲', ru: 'Северная Америка' },
+  'South America': { ko: '남미', en: 'South America', ja: '南アメリカ', zhCN: '南美洲', zhTW: '南美洲', ru: 'Южная Америка' },
+  'Oceania': { ko: '오세아니아', en: 'Oceania', ja: 'オセアニア', zhCN: '大洋洲', zhTW: '大洋洲', ru: 'Океания' },
+  'Africa': { ko: '아프리카', en: 'Africa', ja: 'アフリカ', zhCN: '非洲', zhTW: '非洲', ru: 'Африка' },
 };
 
 export function getLocalizedRegionName(regionKey: string, lang: string): string {
@@ -349,6 +424,22 @@ export function resolveStationDisplay(
     else if (locale === 'zhCN') primaryName = ml.zhCN || ml.en || nativeOriginal;
     else if (locale === 'zhTW') primaryName = ml.zhTW || ml.en || nativeOriginal;
     else if (locale === 'ru') primaryName = ml.ru || (station.countryCode === 'RU' ? nativeOriginal : ml.en || nativeOriginal);
+  } else if (station.multilingualLabels) {
+    const lbl = station.multilingualLabels;
+    if (locale === 'ko') primaryName = lbl.ko || lbl.en || nativeOriginal;
+    else if (locale === 'en') primaryName = lbl.en || nativeOriginal;
+    else if (locale === 'ja') primaryName = lbl.ja || lbl.en || nativeOriginal;
+    else if (locale === 'zhCN') primaryName = lbl.zhCN || lbl.en || nativeOriginal;
+    else if (locale === 'zhTW') primaryName = lbl.zhTW || lbl.en || nativeOriginal;
+    else primaryName = lbl.en || nativeOriginal;
+  } else if (station.multilingualLabels) {
+    const lbl = station.multilingualLabels;
+    if (locale === 'ko') primaryName = lbl.ko || lbl.en || nativeOriginal;
+    else if (locale === 'en') primaryName = lbl.en || nativeOriginal;
+    else if (locale === 'ja') primaryName = lbl.ja || lbl.en || nativeOriginal;
+    else if (locale === 'zhCN') primaryName = lbl.zhCN || lbl.en || nativeOriginal;
+    else if (locale === 'zhTW') primaryName = lbl.zhTW || lbl.en || nativeOriginal;
+    else primaryName = lbl.en || nativeOriginal;
   } else {
     // Dynamic resolution for newly added KR/JP/RU transmitters without fabricating unverified translations
     if (locale === 'ko') {
@@ -410,6 +501,17 @@ export function getMultilingualSearchTokens(station: StationRecord): string {
       ml.ru || '',
       ...(ml.aliases || [])
     );
+  }
+  if (station.multilingualLabels) {
+    parts.push(...Object.values(station.multilingualLabels).filter((v): v is string => Boolean(v)));
+  }
+  if (station.facilityDetails) {
+    const fd = station.facilityDetails;
+    if (fd.formerNames?.length) parts.push(...fd.formerNames);
+    if (fd.operator) parts.push(fd.operator);
+    if (fd.owner) parts.push(fd.owner);
+    if (fd.facilityType) parts.push(fd.facilityType);
+    if (fd.structureType) parts.push(fd.structureType);
   }
   const regionMap = REGION_NAMES[station.region];
   if (regionMap) {

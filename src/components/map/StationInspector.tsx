@@ -1,13 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   BookmarkPlus,
+  Building2,
   Copy,
   Edit3,
   ExternalLink,
+  Globe,
   Info,
   MapPin,
+  Mountain,
   Radio,
+  RadioTower,
   ShieldCheck,
   Star,
   Target,
@@ -66,9 +70,15 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   isMobile,
 }) => {
   const [freqBandTab, setFreqBandTab] = useState<'ALL' | 'FM' | 'AM'>('ALL');
+  const [photoBroken, setPhotoBroken] = useState(false);
+  useEffect(() => {
+    setPhotoBroken(false);
+    setFreqBandTab('ALL');
+  }, [station.id]);
   const datasetColor = getDatasetColor(station.dataset);
   const qth = latLngToMaidenhead(station.location.lat, station.location.lng);
   const disp = resolveStationDisplay(station, lang);
+  const fd = station.facilityDetails;
 
   const liveDistanceKm = referencePoint
     ? calculateDistance(
@@ -128,16 +138,28 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
     }
   })();
 
-  const hasDistinctOriginal =
-    station.originalName &&
-    station.originalName.trim() !== '' &&
-    station.originalName.trim() !== station.name.trim();
+  const operatingStatusBadge = (() => {
+    switch (fd?.operatingStatus) {
+      case 'active':
+        return { label: t.status_active, cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+      case 'inactive':
+        return { label: t.status_inactive, cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      case 'historical':
+        return { label: t.status_historical, cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/35' };
+      case 'unknown':
+        return { label: t.status_unknown, cls: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30' };
+      default:
+        return null;
+    }
+  })();
 
-  const hasDistinctEnglish =
-    station.englishName &&
-    station.englishName.trim() !== '' &&
-    station.englishName.trim() !== station.name.trim() &&
-    station.englishName.trim() !== station.originalName?.trim();
+  const formatFacilityTypeLabel = (ft?: string): string | undefined => {
+    if (!ft) return undefined;
+    return ft
+      .split('-')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  };
 
   return (
     <motion.aside
@@ -148,7 +170,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
       className={cn(
         'bg-[#111115]/96 backdrop-blur-2xl border border-white/12 shadow-2xl z-[980] flex flex-col overflow-hidden',
         isMobile
-          ? 'fixed inset-x-0 bottom-16 max-h-[68vh] rounded-t-3xl border-b-0'
+          ? 'fixed inset-x-0 bottom-16 max-h-[68vh] rounded-t-3xl border-b-0 z-[1010]'
           : 'absolute top-4 right-16 w-[360px] max-h-[calc(100%-6.5rem)] rounded-2xl'
       )}
     >
@@ -196,7 +218,14 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                 </span>
               )}
               <span className="text-[10px] text-zinc-400">{disp.localizedCountry}</span>
-              <span className="text-[10px] text-zinc-500">· {disp.localizedRegion}</span>
+              {(disp.localizedRegion !== disp.localizedCountry || station.subRegion) && (
+                <span className="text-[10px] text-zinc-500">
+                  ·{' '}
+                  {disp.localizedRegion !== disp.localizedCountry
+                    ? disp.localizedRegion
+                    : station.subRegion}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -248,8 +277,19 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
         )}
 
         {/* Verification & Coordinate Accuracy Metadata */}
-        {(accuracyBadge || verificationBadge) && (
+        {(accuracyBadge || verificationBadge || operatingStatusBadge) && (
           <div className="flex flex-wrap items-center gap-1.5">
+            {operatingStatusBadge && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold',
+                  operatingStatusBadge.cls
+                )}
+              >
+                <RadioTower className="w-3 h-3" />
+                {operatingStatusBadge.label}
+              </span>
+            )}
             {verificationBadge && (
               <span
                 className={cn(
@@ -447,6 +487,150 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
+        {/* Optional Global Transmitter Facility Engineering Details (Section 9 & 13 — ONLY populated fields, NO frequencies) */}
+        {fd && (
+          <div className="bg-black/45 border border-teal-500/20 rounded-xl overflow-hidden space-y-2.5 p-3">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-teal-300 uppercase tracking-wider">
+              <RadioTower className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.facility_details_title}</span>
+            </div>
+
+            {fd.imageUrls && fd.imageUrls.length > 0 && !photoBroken && (
+              <div className="rounded-lg overflow-hidden border border-white/10 bg-black/60">
+                <img
+                  src={fd.imageUrls[0]}
+                  alt={disp.primaryName}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPhotoBroken(true)}
+                  className="w-full h-36 object-cover"
+                />
+              </div>
+            )}
+
+            {(fd.structureHeightMeters !== undefined ||
+              fd.antennaHeightMeters !== undefined ||
+              fd.elevationMeters !== undefined) && (
+              <div className="grid grid-cols-2 gap-2">
+                {fd.structureHeightMeters !== undefined && (
+                  <div className="p-2 bg-black/40 border border-white/5 rounded-lg">
+                    <div className="text-[10px] text-zinc-500 flex items-center gap-1">
+                      <RadioTower className="w-3 h-3 text-teal-400" />
+                      <span>{t.tower_height_label}</span>
+                    </div>
+                    <div className="font-mono font-bold text-teal-300 mt-0.5 tabular-nums">
+                      {fd.structureHeightMeters.toLocaleString()} m
+                    </div>
+                  </div>
+                )}
+                {fd.antennaHeightMeters !== undefined && (
+                  <div className="p-2 bg-black/40 border border-white/5 rounded-lg">
+                    <div className="text-[10px] text-zinc-500">{t.antenna_height_label}</div>
+                    <div className="font-mono font-bold text-cyan-300 mt-0.5 tabular-nums">
+                      {fd.antennaHeightMeters.toLocaleString()} m
+                    </div>
+                  </div>
+                )}
+                {fd.elevationMeters !== undefined && (
+                  <div className="p-2 bg-black/40 border border-white/5 rounded-lg">
+                    <div className="text-[10px] text-zinc-500 flex items-center gap-1">
+                      <Mountain className="w-3 h-3 text-sky-400" />
+                      <span>{t.elevation_label}</span>
+                    </div>
+                    <div className="font-mono font-bold text-sky-300 mt-0.5 tabular-nums">
+                      {fd.elevationMeters.toLocaleString()} m ASL
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5 text-[11px]">
+              {fd.facilityType && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.facility_type_label}</span>
+                  <span className="text-zinc-200 font-medium text-right">
+                    {formatFacilityTypeLabel(fd.facilityType)}
+                  </span>
+                </div>
+              )}
+              {fd.structureType && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.structure_type_label}</span>
+                  <span className="text-zinc-200 text-right break-words">{fd.structureType}</span>
+                </div>
+              )}
+              {fd.antennaType && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.antenna_type_label}</span>
+                  <span className="text-zinc-200 text-right break-words">{fd.antennaType}</span>
+                </div>
+              )}
+              {fd.operator && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0 flex items-center gap-1">
+                    <Building2 className="w-3 h-3" />
+                    {t.operator_label}
+                  </span>
+                  <span className="text-zinc-200 text-right break-words">{fd.operator}</span>
+                </div>
+              )}
+              {fd.owner && fd.owner !== fd.operator && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.owner_label}</span>
+                  <span className="text-zinc-200 text-right break-words">{fd.owner}</span>
+                </div>
+              )}
+              {fd.yearBuilt && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.year_built_label}</span>
+                  <span className="text-zinc-200 font-mono tabular-nums">{fd.yearBuilt}</span>
+                </div>
+              )}
+              {fd.yearOperational && fd.yearOperational !== fd.yearBuilt && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.year_operational_label}</span>
+                  <span className="text-zinc-200 font-mono tabular-nums">{fd.yearOperational}</span>
+                </div>
+              )}
+              {fd.yearDecommissioned && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-zinc-500 shrink-0">{t.year_decommissioned_label}</span>
+                  <span className="text-amber-300 font-mono tabular-nums">
+                    {fd.yearDecommissioned}
+                  </span>
+                </div>
+              )}
+              {fd.formerNames && fd.formerNames.length > 0 && (
+                <div className="pt-1 border-t border-white/6">
+                  <div className="text-[10px] text-zinc-500">{t.former_names_label}</div>
+                  <div className="text-zinc-300 text-[11px] mt-0.5 break-words">
+                    {fd.formerNames.join(' · ')}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {fd.facilityDescription && (
+              <p className="text-[11px] text-zinc-300 leading-relaxed pt-1.5 border-t border-white/6">
+                {fd.facilityDescription}
+              </p>
+            )}
+
+            {fd.officialWebsite && (
+              <a
+                href={fd.officialWebsite}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] text-teal-400 hover:text-teal-300 underline pt-0.5"
+              >
+                <Globe className="w-3 h-3" />
+                {t.official_website_label}
+              </a>
+            )}
+          </div>
+        )}
+
         {station.hasCoLocatedPeers && (
           <div className="flex items-start gap-2 px-2.5 py-2 bg-sky-500/10 border border-sky-500/20 rounded-xl text-[11px] text-sky-300">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
@@ -474,7 +658,13 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                     ? 'Namu Wiki'
                     : url.includes('rtrs.ru')
                       ? 'RTRS Official'
-                      : 'Reference';
+                      : url.includes('de.wikipedia.org')
+                        ? 'Wikipedia (DE)'
+                        : url.includes('en.wikipedia.org')
+                          ? 'Wikipedia (EN)'
+                          : url.includes('wikidata.org')
+                            ? 'Wikidata'
+                            : 'Reference';
                   return (
                     <a
                       key={url}

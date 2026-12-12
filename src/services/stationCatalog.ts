@@ -3,6 +3,8 @@ import { KR_LOW_POWER_STATIONS } from '@/src/kr_low_power_stations';
 import { JP_STATIONS } from '@/src/jp_stations';
 import { SHORTWAVE_STATIONS } from '@/src/shortwave_stations';
 import { RU_STATIONS } from '@/src/ru_stations';
+import { GLOBAL_TRANSMITTER_FACILITIES } from '@/src/global_facilities';
+import type { GlobalFacilityType, WorldContinent } from '@/src/radio/globalFacilityTypes';
 import { KR_TRANSMITTERS } from '@/src/radio/krRadioData';
 import { JP_TRANSMITTERS } from '@/src/radio/jpRadioData';
 import { LEGACY_TRANSMITTER_BY_ID } from '@/src/radio/radioRegistry';
@@ -12,13 +14,48 @@ import type { Coordinates, RadioStation, StationDataset, StationRecord } from '@
 import { calculateDistance, isValidCoordinates } from '@/src/lib/utils';
 
 const DATASET_COLORS: Record<StationDataset, string> = {
-  kr: '#38BDF8',           // Sky blue — KR Main TX / Relay
-  kr_low_power: '#A855F7', // Purple — KR Low Power / Community FM
-  jp: '#FB7185',           // Rose — Japan Sites
-  ru: '#22C55E',           // Emerald — Russia Sites
-  shortwave: '#F59E0B',    // Amber — Shortwave Transmitters
-  personal: '#F27D26',     // Signal Orange — User Personal Stations
+  kr: '#38BDF8',              // Sky blue — KR Main TX / Relay
+  kr_low_power: '#A855F7',    // Purple — KR Low Power / Community FM
+  jp: '#FB7185',              // Rose — Japan Sites
+  ru: '#22C55E',              // Emerald — Russia Sites
+  global_facilities: '#14B8A6', // Teal — Worldwide Transmitter Facilities (DE/AT/Global)
+  shortwave: '#F59E0B',       // Amber — Shortwave Transmitters
+  personal: '#F27D26',        // Signal Orange — User Personal Stations
 };
+
+function formatFacilityBandBadge(ft?: GlobalFacilityType): string {
+  switch (ft) {
+    case 'broadcast-tower':
+      return 'TOWER';
+    case 'radio-mast':
+      return 'MAST';
+    case 'shortwave-transmitter':
+      return 'SW FACILITY';
+    case 'mediumwave-transmitter':
+      return 'MW FACILITY';
+    case 'longwave-transmitter':
+      return 'LW FACILITY';
+    case 'fm-broadcast-transmitter':
+      return 'FM FACILITY';
+    case 'international-broadcast-facility':
+      return 'INTL TX';
+    case 'television-broadcast-tower':
+      return 'TV TOWER';
+    case 'combined-broadcast-tower':
+      return 'MULTI TOWER';
+    case 'historical-transmitter':
+      return 'HISTORICAL';
+    default:
+      return 'FACILITY';
+  }
+}
+
+function resolveGlobalFacilityRegion(countryCode: string, continent: WorldContinent): string {
+  if (countryCode === 'DE') return 'Germany (DE)';
+  if (countryCode === 'AT') return 'Austria (AT)';
+  if (continent === 'Europe') return 'Europe (Other)';
+  return continent;
+}
 
 export function getDatasetColor(dataset: StationDataset): string {
   return DATASET_COLORS[dataset];
@@ -324,6 +361,40 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
     });
   });
 
+  // 5b. Non-duplicate Global Broadcast Transmitter Facilities (DE / AT / Worldwide — NO frequencies)
+  GLOBAL_TRANSMITTER_FACILITIES.forEach((fac) => {
+    if (!isValidCoordinates(fac.lat, fac.lng)) return;
+    const regionGroup = resolveGlobalFacilityRegion(fac.countryCode, fac.continent);
+    rawRecords.push({
+      id: fac.id,
+      dataset: 'global_facilities',
+      name: fac.originalName,
+      country: fac.countryCode,
+      countryCode: fac.countryCode,
+      continent: fac.continent,
+      originalName: fac.originalName,
+      englishName: fac.englishName,
+      localizedName: fac.localizedNames?.ko || fac.englishName || fac.originalName,
+      multilingualLabels: fac.localizedNames,
+      region: regionGroup,
+      subRegion: fac.region,
+      bandType: formatFacilityBandBadge(fac.details.facilityType),
+      address: fac.address,
+      transmitterLocality: fac.locality,
+      coordinateAccuracy: fac.coordinateAccuracy,
+      coordinateSource: fac.coordinateSource,
+      verificationStatus: fac.verificationStatus,
+      sourceUrls: fac.sourceUrls,
+      sourceLabel:
+        fac.details.sourceLanguage === 'de'
+          ? 'Wikipedia (DE) / Wikidata (global_facilities.ts)'
+          : 'Wikipedia (EN) / Wikidata (global_facilities.ts)',
+      facilityDetails: fac.details,
+      location: { lat: fac.lat, lng: fac.lng },
+      isUserStation: false,
+    });
+  });
+
   // 6. Personal User Stations
   personalStations.forEach((s) => {
     if (!isValidCoordinates(s.location.lat, s.location.lng)) return;
@@ -480,6 +551,7 @@ export function getCatalogSummary(catalog: StationRecord[]) {
     krLowPower: catalog.filter((s) => s.dataset === 'kr_low_power').length,
     jp: catalog.filter((s) => s.dataset === 'jp').length,
     ru: catalog.filter((s) => s.dataset === 'ru').length,
+    globalFacilities: catalog.filter((s) => s.dataset === 'global_facilities').length,
     shortwave: catalog.filter((s) => s.dataset === 'shortwave').length,
     personal: catalog.filter((s) => s.dataset === 'personal').length,
     coLocatedCount: catalog.filter((s) => s.hasCoLocatedPeers).length,

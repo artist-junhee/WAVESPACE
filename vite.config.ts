@@ -12,6 +12,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 650,
       rollupOptions: {
         output: {
           manualChunks: {
@@ -26,6 +27,7 @@ export default defineConfig(() => {
             'radio-db-kr': ['./src/radio/krRadioData.ts'],
             'radio-db-jp': ['./src/radio/jpRadioData.ts'],
             'radio-db-ru': ['./src/radio/ruRadioData.ts', './src/ru_stations.ts'],
+            'global-facilities': ['./src/global_facilities.ts'],
           },
         },
       },
