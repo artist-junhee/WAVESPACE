@@ -24,6 +24,7 @@ export interface RadioFrequency {
   directional?: boolean;
   status: BroadcastStatus;
   sourceUrls: string[];
+  verifiedDate?: string;
 }
 
 export interface RadioBroadcastStation {

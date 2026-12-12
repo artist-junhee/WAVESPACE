@@ -5,6 +5,7 @@ import { SHORTWAVE_STATIONS } from '@/src/shortwave_stations';
 import { RU_STATIONS } from '@/src/ru_stations';
 import { GLOBAL_TRANSMITTER_FACILITIES } from '@/src/global_facilities';
 import type { GlobalFacilityType, WorldContinent } from '@/src/radio/globalFacilityTypes';
+import { SUPPLEMENTAL_FREQUENCIES_BY_ID } from '@/src/radio/supplementalFrequencies';
 import { KR_TRANSMITTERS } from '@/src/radio/krRadioData';
 import { JP_TRANSMITTERS } from '@/src/radio/jpRadioData';
 import { LEGACY_TRANSMITTER_BY_ID } from '@/src/radio/radioRegistry';
@@ -75,7 +76,20 @@ function summarizeBandType(freqs: RadioFrequency[], fallback: string): string {
   if (!freqs || freqs.length === 0) return fallback;
   const hasFm = freqs.some((f) => f.band === 'FM');
   const hasAm = freqs.some((f) => f.band === 'AM' || f.band === 'MW');
-  if (hasFm && hasAm) return 'AM/FM';
+  const hasLw = freqs.some((f) => f.band === 'LW');
+  const hasSw = freqs.some((f) => f.band === 'SW');
+  const count = [hasFm, hasAm, hasLw, hasSw].filter(Boolean).length;
+  if (count >= 2) {
+    const parts = [
+      hasFm ? 'FM' : null,
+      hasAm ? 'AM' : null,
+      hasLw ? 'LW' : null,
+      hasSw ? 'SW' : null,
+    ].filter(Boolean);
+    return parts.join('/');
+  }
+  if (hasSw) return 'SW';
+  if (hasLw) return 'LW';
   if (hasAm) return 'AM/MW';
   if (hasFm) return 'FM';
   return fallback;
@@ -209,8 +223,12 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
     if (!isValidCoordinates(s.lat, s.lng)) return;
     const legacyId = `krlp:${idx}`;
     const linked = LEGACY_TRANSMITTER_BY_ID.get(legacyId);
-    const freqs = linked?.frequencies;
+    const supp = SUPPLEMENTAL_FREQUENCIES_BY_ID[legacyId];
+    const freqs = linked?.frequencies?.length ? linked.frequencies : supp;
     const isRelay = s.name.includes('중계소') || s.region === 'AFN/Military Relay';
+    const mergedUrls = Array.from(
+      new Set([...(linked?.sourceUrls || []), ...(supp ? supp.flatMap((f) => f.sourceUrls) : [])])
+    );
     rawRecords.push({
       id: legacyId,
       dataset: 'kr_low_power',
@@ -223,7 +241,7 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       subRegion: linked?.subRegion,
       bandType: isRelay ? 'LOW-POWER RELAY' : 'COMMUNITY FM',
       frequency: s.freq || (freqs ? summarizePrimaryFreq(freqs) : undefined),
-      power: s.power,
+      power: s.power || (freqs?.[0]?.powerDisplay ?? undefined),
       address: s.address || linked?.transmitterAddress,
       transmitterLocality: linked?.transmitterLocality,
       callsigns: freqs ? extractCallsigns(freqs) : undefined,
@@ -232,8 +250,10 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       coordinateAccuracy: 'exact',
       coordinateSource: 'WAVESPACE Built-in KR Low-Power DB',
       verificationStatus: 'verified',
-      sourceUrls: linked?.sourceUrls,
-      sourceLabel: 'WAVESPACE KR Low-Power DB (kr_low_power_stations.ts)',
+      sourceUrls: mergedUrls.length > 0 ? mergedUrls : undefined,
+      sourceLabel: supp
+        ? 'WAVESPACE KR Low-Power DB + KCC/Web Verified'
+        : 'WAVESPACE KR Low-Power DB (kr_low_power_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
@@ -244,7 +264,11 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
     if (!isValidCoordinates(s.lat, s.lng)) return;
     const legacyId = `jp:${idx}`;
     const linked = LEGACY_TRANSMITTER_BY_ID.get(legacyId);
-    const freqs = linked?.frequencies;
+    const supp = SUPPLEMENTAL_FREQUENCIES_BY_ID[legacyId];
+    const freqs = linked?.frequencies?.length ? linked.frequencies : supp;
+    const mergedUrls = Array.from(
+      new Set([...(linked?.sourceUrls || []), ...(supp ? supp.flatMap((f) => f.sourceUrls) : [])])
+    );
     rawRecords.push({
       id: legacyId,
       dataset: 'jp',
@@ -266,10 +290,12 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       coordinateAccuracy: linked?.coordinateAccuracy || 'exact',
       coordinateSource: linked?.coordinateSource || 'WAVESPACE Built-in JP DB',
       verificationStatus: linked?.verificationStatus || 'verified',
-      sourceUrls: linked?.sourceUrls,
+      sourceUrls: mergedUrls.length > 0 ? mergedUrls : undefined,
       sourceLabel: linked
         ? 'WAVESPACE JP DB + Namu Wiki (Cross-checked)'
-        : 'WAVESPACE JP DB (jp_stations.ts)',
+        : supp
+          ? 'WAVESPACE JP DB + Official/Web Verified'
+          : 'WAVESPACE JP DB (jp_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
@@ -340,31 +366,47 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
     });
   });
 
-  // 5. Preserved Legacy Shortwave Transmitters (16)
+  // 5. Preserved Legacy Shortwave Transmitters (16) — enriched with authoritative verified HF/MW schedules
   SHORTWAVE_STATIONS.forEach((s, idx) => {
     if (!isValidCoordinates(s.lat, s.lng)) return;
+    const legacyId = `sw:${idx}`;
+    const freqs = SUPPLEMENTAL_FREQUENCIES_BY_ID[legacyId];
+    const sourceUrls = freqs
+      ? Array.from(new Set(freqs.flatMap((f) => f.sourceUrls)))
+      : undefined;
     rawRecords.push({
-      id: `sw:${idx}`,
+      id: legacyId,
       dataset: 'shortwave',
       name: s.name,
       country: s.country,
       region: s.category === 'domestic' ? 'Domestic (KR)' : s.country,
       category: s.category,
-      bandType: 'SW',
+      bandType: freqs && freqs.length > 0 ? summarizeBandType(freqs, 'SW') : 'SW',
+      frequency: freqs ? summarizePrimaryFreq(freqs) : undefined,
+      callsigns: freqs ? extractCallsigns(freqs) : undefined,
+      frequencies: freqs,
+      connectedStations: freqs ? extractConnectedStations(freqs) : undefined,
       address: s.address,
       coordinateAccuracy: 'approximate',
       coordinateSource: 'WAVESPACE Built-in Shortwave DB',
       verificationStatus: 'verified',
-      sourceLabel: 'WAVESPACE Shortwave DB (shortwave_stations.ts)',
+      sourceUrls,
+      sourceLabel: freqs
+        ? 'WAVESPACE Shortwave DB + Official/HFCC Verified'
+        : 'WAVESPACE Shortwave DB (shortwave_stations.ts)',
       location: { lat: s.lat, lng: s.lng },
       isUserStation: false,
     });
   });
 
-  // 5b. Non-duplicate Global Broadcast Transmitter Facilities (DE / AT / Worldwide — NO frequencies)
+  // 5b. Non-duplicate Global Broadcast Transmitter Facilities (DE / AT / Worldwide + verified broadcast frequencies)
   GLOBAL_TRANSMITTER_FACILITIES.forEach((fac) => {
     if (!isValidCoordinates(fac.lat, fac.lng)) return;
     const regionGroup = resolveGlobalFacilityRegion(fac.countryCode, fac.continent);
+    const freqs = fac.frequencies && fac.frequencies.length > 0 ? fac.frequencies : undefined;
+    const allSourceUrls = Array.from(
+      new Set([...fac.sourceUrls, ...(freqs ? freqs.flatMap((f) => f.sourceUrls) : [])])
+    );
     rawRecords.push({
       id: fac.id,
       dataset: 'global_facilities',
@@ -378,17 +420,23 @@ export function buildStationCatalog(personalStations: RadioStation[]): StationRe
       multilingualLabels: fac.localizedNames,
       region: regionGroup,
       subRegion: fac.region,
-      bandType: formatFacilityBandBadge(fac.details.facilityType),
+      bandType: freqs
+        ? summarizeBandType(freqs, formatFacilityBandBadge(fac.details.facilityType))
+        : formatFacilityBandBadge(fac.details.facilityType),
+      frequency: freqs ? summarizePrimaryFreq(freqs) : undefined,
+      callsigns: freqs ? extractCallsigns(freqs) : undefined,
+      frequencies: freqs,
+      connectedStations: freqs ? extractConnectedStations(freqs) : undefined,
       address: fac.address,
       transmitterLocality: fac.locality,
       coordinateAccuracy: fac.coordinateAccuracy,
       coordinateSource: fac.coordinateSource,
       verificationStatus: fac.verificationStatus,
-      sourceUrls: fac.sourceUrls,
+      sourceUrls: allSourceUrls,
       sourceLabel:
         fac.details.sourceLanguage === 'de'
-          ? 'Wikipedia (DE) / Wikidata (global_facilities.ts)'
-          : 'Wikipedia (EN) / Wikidata (global_facilities.ts)',
+          ? 'Wikipedia (DE) / BNetzA / ORS / Wikidata'
+          : 'Wikipedia (EN) / Official Regulators / Wikidata',
       facilityDetails: fac.details,
       location: { lat: fac.lat, lng: fac.lng },
       isUserStation: false,
@@ -483,7 +531,9 @@ export function filterStations(
       const matchesFreqs =
         (target === 'FM' && st.frequencies?.some((f) => f.band === 'FM')) ||
         ((target === 'AM/MW' || target === 'AM') &&
-          st.frequencies?.some((f) => f.band === 'AM' || f.band === 'MW'));
+          st.frequencies?.some((f) => f.band === 'AM' || f.band === 'MW')) ||
+        (target === 'LW' && st.frequencies?.some((f) => f.band === 'LW')) ||
+        (target === 'SW' && st.frequencies?.some((f) => f.band === 'SW'));
       if (!matchesDirect && !matchesFreqs) return false;
     }
 

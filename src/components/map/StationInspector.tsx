@@ -69,7 +69,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   t,
   isMobile,
 }) => {
-  const [freqBandTab, setFreqBandTab] = useState<'ALL' | 'FM' | 'AM'>('ALL');
+  const [freqBandTab, setFreqBandTab] = useState<'ALL' | 'FM' | 'AM' | 'LW' | 'SW'>('ALL');
   const [photoBroken, setPhotoBroken] = useState(false);
   useEffect(() => {
     setPhotoBroken(false);
@@ -98,15 +98,20 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
     : null;
 
   const allFreqs = station.frequencies || [];
-  const fmCount = useMemo(() => allFreqs.filter((f) => f.band === 'FM').length, [allFreqs]);
-  const amCount = useMemo(
-    () => allFreqs.filter((f) => f.band === 'AM' || f.band === 'MW').length,
-    [allFreqs]
-  );
+  const availableBandTabs = useMemo(() => {
+    const present: Array<'FM' | 'AM' | 'LW' | 'SW'> = [];
+    if (allFreqs.some((f) => f.band === 'FM')) present.push('FM');
+    if (allFreqs.some((f) => f.band === 'AM' || f.band === 'MW')) present.push('AM');
+    if (allFreqs.some((f) => f.band === 'LW')) present.push('LW');
+    if (allFreqs.some((f) => f.band === 'SW')) present.push('SW');
+    return present;
+  }, [allFreqs]);
 
   const shownFreqs = useMemo(() => {
     if (freqBandTab === 'FM') return allFreqs.filter((f) => f.band === 'FM');
     if (freqBandTab === 'AM') return allFreqs.filter((f) => f.band === 'AM' || f.band === 'MW');
+    if (freqBandTab === 'LW') return allFreqs.filter((f) => f.band === 'LW');
+    if (freqBandTab === 'SW') return allFreqs.filter((f) => f.band === 'SW');
     return allFreqs;
   }, [allFreqs, freqBandTab]);
 
@@ -379,16 +384,16 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
-        {/* Full Per-Transmitter Normalized Frequency Schedule */}
-        {allFreqs.length > 0 && (
+        {/* Full Per-Transmitter Normalized Frequency Schedule (ALL datasets: KR / JP / RU / SW / Global) */}
+        {allFreqs.length > 0 ? (
           <div className="bg-black/45 border border-white/8 rounded-xl overflow-hidden">
             <div className="px-2.5 py-2 border-b border-white/8 flex items-center justify-between gap-2 bg-white/[0.02]">
               <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">
                 {t.tx_frequencies} ({allFreqs.length})
               </span>
-              {fmCount > 0 && amCount > 0 && (
+              {availableBandTabs.length > 1 && (
                 <div className="flex items-center gap-1">
-                  {(['ALL', 'FM', 'AM'] as const).map((tab) => (
+                  {(['ALL', ...availableBandTabs] as const).map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setFreqBandTab(tab)}
@@ -419,7 +424,11 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                           'text-[9px] font-mono font-bold px-1 py-0.2 rounded',
                           f.band === 'FM'
                             ? 'bg-purple-500/20 text-purple-300'
-                            : 'bg-sky-500/20 text-sky-300'
+                            : f.band === 'SW'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : f.band === 'LW'
+                                ? 'bg-cyan-500/20 text-cyan-300'
+                                : 'bg-sky-500/20 text-sky-300'
                         )}
                       >
                         {f.band}
@@ -435,6 +444,16 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                       {f.callsign && (
                         <span className="text-[9px] font-mono text-emerald-400/90">
                           {f.callsign}
+                        </span>
+                      )}
+                      {f.status === 'historical' && (
+                        <span className="text-[9px] font-medium px-1 py-0.2 rounded bg-zinc-700/60 text-zinc-300">
+                          {t.freq_status_historical}
+                        </span>
+                      )}
+                      {f.status === 'unknown' && (
+                        <span className="text-[9px] font-medium px-1 py-0.2 rounded bg-amber-500/15 text-amber-300">
+                          {t.status_unknown}
                         </span>
                       )}
                     </div>
@@ -476,7 +495,14 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
               ))}
             </div>
           </div>
-        )}
+        ) : !station.frequency && !station.isUserStation ? (
+          <div className="px-2.5 py-2 bg-black/35 border border-white/8 rounded-xl flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-zinc-400">{t.tx_frequencies}</span>
+            <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px] font-medium">
+              {t.freq_unverified_notice}
+            </span>
+          </div>
+        ) : null}
 
         {station.description && (
           <div className="p-2.5 bg-black/40 border border-white/5 rounded-xl">
@@ -487,7 +513,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           </div>
         )}
 
-        {/* Optional Global Transmitter Facility Engineering Details (Section 9 & 13 — ONLY populated fields, NO frequencies) */}
+        {/* Optional Global Transmitter Facility Engineering Details (ONLY populated attributes) */}
         {fd && (
           <div className="bg-black/45 border border-teal-500/20 rounded-xl overflow-hidden space-y-2.5 p-3">
             <div className="flex items-center gap-1.5 text-[10px] font-bold text-teal-300 uppercase tracking-wider">
@@ -658,13 +684,41 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                     ? 'Namu Wiki'
                     : url.includes('rtrs.ru')
                       ? 'RTRS Official'
-                      : url.includes('de.wikipedia.org')
-                        ? 'Wikipedia (DE)'
-                        : url.includes('en.wikipedia.org')
-                          ? 'Wikipedia (EN)'
-                          : url.includes('wikidata.org')
-                            ? 'Wikidata'
-                            : 'Reference';
+                      : url.includes('nist.gov')
+                        ? 'NIST Official'
+                        : url.includes('nrc.canada.ca')
+                          ? 'NRC Canada'
+                          : url.includes('kriss.re.kr')
+                            ? 'KRISS Official'
+                            : url.includes('weather.go.kr') || url.includes('law.go.kr')
+                              ? 'KMA Official'
+                              : url.includes('world.kbs.co.kr')
+                                ? 'KBS World'
+                                : url.includes('nhk.or.jp')
+                                  ? 'NHK World'
+                                  : url.includes('radionikkei.jp')
+                                    ? 'Radio Nikkei'
+                                    : url.includes('rti.org.tw')
+                                      ? 'RTI Official'
+                                      : url.includes('ofca.gov.hk')
+                                        ? 'OFCA HK'
+                                        : url.includes('wrmi.net')
+                                          ? 'WRMI Official'
+                                          : url.includes('grimeton.org')
+                                            ? 'Grimeton SAQ'
+                                            : url.includes('hfcc.org')
+                                              ? 'HFCC'
+                                              : url.includes('de.wikipedia.org')
+                                                ? 'Wikipedia (DE)'
+                                                : url.includes('en.wikipedia.org')
+                                                  ? 'Wikipedia (EN)'
+                                                  : url.includes('ja.wikipedia.org')
+                                                    ? 'Wikipedia (JA)'
+                                                    : url.includes('ko.wikipedia.org')
+                                                      ? 'Wikipedia (KO)'
+                                                      : url.includes('worldradiomap.com') || url.includes('radiomap.eu')
+                                                        ? 'RadioMap'
+                                                        : 'Reference';
                   return (
                     <a
                       key={url}

@@ -4,6 +4,7 @@ import { MAP_CATEGORIES } from '@/src/maps/registry/mapCategories';
 import { BUILTIN_MAP_PROVIDERS } from '@/src/maps/registry/mapRegistry';
 import { STATION_MULTILINGUAL_MAP } from '@/src/i18n/multilingualNames';
 import { GLOBAL_TRANSMITTER_FACILITIES } from '@/src/global_facilities';
+import { SUPPLEMENTAL_FREQUENCIES_BY_ID } from '@/src/radio/supplementalFrequencies';
 
 export interface TextAuditFinding {
   severity: 'error' | 'warning';
@@ -281,6 +282,24 @@ export function runTextIntegrityAudit(): TextIntegrityReport {
     if (fac.details.facilityDescription) {
       checkedStrings++;
       checkString(fac.details.facilityDescription, `globalFacility.${fac.id}.description`, findings);
+    }
+    if (fac.frequencies) {
+      for (const fq of fac.frequencies) {
+        checkedStrings++;
+        checkString(fq.stationName, `globalFacility.${fac.id}.freq.${fq.id}.stationName`, findings);
+      }
+    }
+  }
+
+  // 6. Audit Supplemental Verified Frequencies (KR Low-Power, JP, Shortwave)
+  for (const [txId, list] of Object.entries(SUPPLEMENTAL_FREQUENCIES_BY_ID)) {
+    for (const fq of list) {
+      checkedStrings++;
+      checkString(fq.stationName, `supplementalFreq.${txId}.${fq.id}.stationName`, findings);
+      if (fq.stationOriginalName) {
+        checkedStrings++;
+        checkString(fq.stationOriginalName, `supplementalFreq.${txId}.${fq.id}.originalName`, findings);
+      }
     }
   }
 

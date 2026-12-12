@@ -225,6 +225,8 @@ export interface TranslationDict {
   status_inactive: string;
   status_historical: string;
   status_unknown: string;
+  freq_unverified_notice: string;
+  freq_status_historical: string;
 }
 
 const EN_BASE: TranslationDict = {
@@ -452,6 +454,8 @@ const EN_BASE: TranslationDict = {
   status_inactive: 'Inactive',
   status_historical: 'Historical',
   status_unknown: 'Unknown',
+  freq_unverified_notice: 'Unverified',
+  freq_status_historical: 'Historical',
 };
 
 const KR_FULL: TranslationDict = {
@@ -680,6 +684,8 @@ const KR_FULL: TranslationDict = {
   status_inactive: '휴지 중',
   status_historical: '역사적/철거',
   status_unknown: '미확인',
+  freq_unverified_notice: '미확인 (공식 근거 없음)',
+  freq_status_historical: '과거 송출',
 };
 
 const KP_PARTIAL: Partial<TranslationDict> = {
@@ -961,6 +967,8 @@ const JP_FULL: TranslationDict = {
   status_inactive: '休止中',
   status_historical: '歴史的・解体済',
   status_unknown: '未確認',
+  freq_unverified_notice: '未確認（公式根拠なし）',
+  freq_status_historical: '過去・終了',
 };
 
 const CN_FULL: TranslationDict = {
@@ -1189,6 +1197,8 @@ const CN_FULL: TranslationDict = {
   status_inactive: '已停播',
   status_historical: '历史/已拆除',
   status_unknown: '未知',
+  freq_unverified_notice: '未确认（无官方来源）',
+  freq_status_historical: '历史停播',
 };
 
 const TW_FULL: TranslationDict = {
@@ -1417,6 +1427,8 @@ const TW_FULL: TranslationDict = {
   status_inactive: '已停播',
   status_historical: '歷史/已拆除',
   status_unknown: '未知',
+  freq_unverified_notice: '未確認（無官方來源）',
+  freq_status_historical: '歷史停播',
 };
 
 const RAW_OVERRIDES: Record<string, Partial<TranslationDict>> = {

@@ -1,4 +1,4 @@
-import type { CoordinateAccuracy, VerificationStatus } from '@/src/radio/stationTypes';
+import type { CoordinateAccuracy, RadioFrequency, VerificationStatus } from '@/src/radio/stationTypes';
 
 export type GlobalFacilityType =
   | 'broadcast-tower'
@@ -61,7 +61,7 @@ export interface GlobalFacilityLocalizedLabels {
 /**
  * Dedicated record structure for non-duplicate international broadcast transmitter facilities
  * (Germany, Austria, Europe, Asia, Americas, Oceania, Africa).
- * Strictly contains NO frequency fields.
+ * Includes verified normalized broadcast frequencies (kHz) when confirmed from authoritative sources.
  */
 export interface GlobalTransmitterFacility {
   id: string;
@@ -79,5 +79,6 @@ export interface GlobalTransmitterFacility {
   coordinateSource: string;
   verificationStatus: VerificationStatus;
   sourceUrls: string[];
+  frequencies?: RadioFrequency[];
   details: TransmitterFacilityDetails;
 }
